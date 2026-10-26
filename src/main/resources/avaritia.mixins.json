@@ -1,5 +1,5 @@
 {
-  "required": true,
+  "required": false,
   "package": "committee.nova.mods.avaritia.init.mixins",
   "compatibilityLevel": "JAVA_17",
   "refmap": "avaritia.refmap.json",
@@ -9,16 +9,34 @@
     "ItemMixin",
     "ItemStackMixin",
     "LivingEntityShieldMixin",
+    "InfinitySetHealthMixin",
+    "InfinityHealthSlotMixin",
+    "InfinityHealthReadMixin",
+    "InfinityEntityRemovalMixin",
+    "InfinityEntityTickListMixin",
+    "InfinityGamePacketMixin",
+    "InfinityPlayerListMixin",
+    "InfinityDyingWardMixin",
+    "InfinityAliveWardMixin",
+    "InfinityDropWardMixin",
+    "InfinityDieWardMixin",
+    "InfinitySyncedHealthReadMixin",
     "NetherWartBlockMixin",
     "PlayerMixin",
     "RecipeManagerMixin",
     "ReloadableServerResourcesMixin",
-    "ServerPlayerGameModeAccessor"
+    "ServerPlayerGameModeAccessor",
+    "InfinityEntityStorageMixin",
+    "InfinityMoreAvaritiaMixin",
+    "InfinityBuerMixin",
+    "ForgeHooksDeathMixin"
   ],
   "client": [
     "ItemRendererMixin",
     "LocalPlayerMixin",
-    "PlayerRendererMixin"
+    "PlayerRendererMixin",
+    "InfinityMoreAvaritiaMixin",
+    "InfinityBuerClientMixin"
   ],
   "injectors": {
     "defaultRequire": 1

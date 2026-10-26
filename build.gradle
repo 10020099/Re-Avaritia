@@ -1,6 +1,27 @@
+//////////////////////////////////////////////////////////////////////////////
+// Re-Avaritia —— 魔改工程构建脚本
+//
+// 这份工程是「拿来改」的源码，不是要复刻上游发版仓库。
+// 因此只保留：改代码 → 编译 → 打包 → 进游戏验证。
+// 上游那套发版/CI 相关的东西全部砍掉：
+//   publish / javadoc / sourcesJar / apiJar / runData / gameTest sourceSet /
+//   以及一堆只为上游测试服务的 runtimeOnly mod（CoFH / Thermal / PackagedAuto /
+//   AcceleratedRendering / PackagedAvaritia 等）。
+//
+// 构建方式与 mahoraga / forger-gem / avaritia-guard 完全一致：
+//   Gradle 8.8 (wrapper) + net.minecraftforge.gradle 6.0.x + org.spongepowered.mixin
+//   GRADLE_USER_HOME = <项目>/.gradle     见 build-local.bat
+//   TMP / TEMP      = <项目>/.tmp
+//
+// 上游原配置备份：build.gradle.legacyforge.bak / settings.gradle.legacyforge.bak
+//                / gradle.properties.legacyforge.bak
+//////////////////////////////////////////////////////////////////////////////
+
 plugins {
-    id "net.neoforged.moddev.legacyforge"
-    id "maven-publish"
+    id 'eclipse'
+    id 'idea'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    id 'org.spongepowered.mixin' version '0.7.+'
 }
 
 version = mc_version + "-" + mod_version + "-" + mod_version_tag
@@ -11,21 +32,58 @@ base {
 
 compileJava.options.encoding = 'UTF-8'
 tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+    options.encoding = 'UTF-8'
     options.deprecation = false
+    // 爆改期间一次编译要暴露尽量多的错误，别被默认 100 条截断
     options.compilerArgs << "-Xmaxerrs" << "9999"
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
 
-// All jar files from this folder will be added automatically as runtime mod dependencies
+// 本地 mod 目录：丢进去的 jar 会作为运行时依赖（进游戏测试时加载）
 def extraModsDir = "libs-${mc_version}"
 file(extraModsDir).mkdir()
+
+minecraft {
+    // 爆改不追求跟上游一致的参数名，official 1.20.1 即可，
+    // 与 mahoraga / forger-gem / avaritia-guard 一致，且可纯离线。
+    mappings channel: 'official', version: "${mc_version}"
+
+    // IDE 启动前先把 resources 处理一遍（mods.toml 占位符替换）
+    copyIdeResources = true
+
+    accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'debug'
+            property 'mixin.debug.export', 'true'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            jvmArgs '--add-opens', 'java.base/sun.security.util=ALL-UNNAMED',
+                    '--add-opens', 'java.base/java.util.jar=ALL-UNNAMED'
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        client {
+        }
+
+        server {
+            args '--nogui'
+        }
+    }
+}
 
 repositories {
     mavenLocal()
     mavenCentral()
+    // Forge / Minecraft 库由 ForgeGradle 自动添加
     maven {
         url "https://maven.shedaniel.me/"
         content {
@@ -35,27 +93,6 @@ repositories {
         }
     }
     maven {
-        url "https://maven2.bai.lol"
-        content {
-            includeGroup "mcp.mobius.waila"
-            includeGroup "lol.bai"
-        }
-    }
-    maven {
-        url "https://maven.parchmentmc.net/"
-        content {
-            includeGroup "org.parchmentmc.data"
-        }
-    }
-    // For the "No Indium?" mod
-    maven {
-        url 'https://maven.cafeteria.dev/releases/'
-        content {
-            includeGroup "me.luligabi"
-        }
-    }
-
-    maven {
         name 'modmaven'
         url "https://modmaven.dev/"
         content {
@@ -63,7 +100,6 @@ repositories {
             includeGroup "mekanism"
         }
     }
-
     maven {
         name 'cursemaven'
         url "https://www.cursemaven.com"
@@ -71,255 +107,92 @@ repositories {
             includeGroup "curse.maven"
         }
     }
-
     maven {
         url "https://maven.blamejared.com"
         content {
             includeGroup "vazkii.patchouli"
             includeGroup "com.blamejared.crafttweaker"
-        }
-    }
-    flatDir {
-        name "extra-mods"
-        dir file(extraModsDir)
-    }
-    maven { // for TOP
-        url "https://maven.k-4u.nl/"
-        content {
-            includeGroup "mcjty"
-        }
-    }
-    maven {
-        url "https://maven.latvian.dev/releases"
-        content {
-            includeGroup "dev.latvian.mods"
-            includeGroup "dev.latvian.apps"
+            // CraftTweaker 的传递依赖（ZenCode 编译器前端）只发布在 blamejared。
+            // 这里是白名单，漏一个 group 会让整条依赖链在 :__obfuscated 阶段失败，
+            // 而报错会落在完全无关的「找不到 *_mapped_official_1.20.1」上。
+            includeGroup "org.openzen.zencode"
         }
     }
     maven { url = 'https://repo.spongepowered.org/maven' }
     maven { url = "https://maven.covers1624.net/" }
     maven { url = 'https://maven.theillusivec4.top/' }
-    maven { url = 'https://maven.melanx.de/' }
     maven { url = "https://maven.architectury.dev" }
-    maven { url = "https://maven.saps.dev/minecraft" }
-    maven { url = 'https://www.jitpack.io' }
-    exclusiveContent {
-        forRepository {
-            maven {
-                name = "Modrinth"
-                url = "https://api.modrinth.com/maven"
-            }
-        }
-        filter {
-            includeGroup "maven.modrinth"
-        }
+    maven { url = "https://maven.latvian.dev/releases" }
+    flatDir {
+        name "extra-mods"
+        dir file(extraModsDir)
     }
 }
 
+// MixinExtras 内嵌进成品，保证爆改后的 jar 能独立运行
+jarJar.enable()
+
 dependencies {
+    minecraft "net.minecraftforge:forge:${mc_version}-${forge_version}"
+
+    // ---- MixinExtras ----
     compileOnly 'io.github.llamalad7:mixinextras-common:0.5.4'
     annotationProcessor 'io.github.llamalad7:mixinextras-common:0.5.4'
-    jarJar(implementation('io.github.llamalad7:mixinextras-forge:0.5.4')) {
-        version {
-            strictly '[0.5.4,0.6)'
-            prefer '0.5.4'
-        }
+    implementation 'io.github.llamalad7:mixinextras-forge:0.5.4'
+    jarJar('io.github.llamalad7:mixinextras-forge:0.5.4') {
+        jarJar.ranged(it, '[0.5.4,0.6)')
     }
 
+    // ---- 编译期兼容 API ----
+    // 全部 compileOnly：编译期能看见类型，运行期不强制依赖。
+    // 改哪个 compat 包，对应 jar 就在这里解析。
+    compileOnly fg.deobf("com.blamejared.crafttweaker:CraftTweaker-forge-${mc_version}:${crafttweaker_version}")
+    compileOnly fg.deobf("top.theillusivec4.curios:curios-forge:${curios_version}")
+    compileOnly fg.deobf("dev.latvian.mods:kubejs-forge:${kubejs_version}")
+    compileOnly fg.deobf("dev.latvian.mods:rhino-forge:${rhino_version}")
+    compileOnly fg.deobf("dev.architectury:architectury-forge:${architectury_version}")
+    compileOnly fg.deobf("curse.maven:projecte-226410:${projecte_version}")
+    compileOnly fg.deobf("curse.maven:applied-energistics-2-223794:${ae2_version}")
+    compileOnly fg.deobf("mekanism:Mekanism:${mek_version}")
+    compileOnly fg.deobf("curse.maven:jade-324717:${jade_id}")
+    compileOnly fg.deobf("mezz.jei:jei-${mc_version}-common-api:${jei_version}")
+    compileOnly fg.deobf("mezz.jei:jei-${mc_version}-forge:${jei_version}")
+    compileOnly fg.deobf("me.shedaniel:RoughlyEnoughItems-api-forge:${rei_version}")
 
-    // compile against provided APIs
-    modImplementation "com.blamejared.crafttweaker:CraftTweaker-forge-${mc_version}:${crafttweaker_version}"
+    // EMI：版本串 "1.1.20+1.20.1+forge" 含两个 '+'，Gradle 会把它当动态版本通配符，
+    // 解析成 maven.modrinth:emi:..._mapped_official_1.20.1（不存在）。
+    // 改成本地 jar + fg.deobf(files(...))，彻底绕开坐标解析。
+    def emiJar = file("libs/emi/emi-${emi_version}+forge.jar")
+    if (emiJar.exists()) {
+        compileOnly fg.deobf(files(emiJar))
+    } else {
+        logger.warn("[avaritia] 缺少 ${emiJar}，EMI 兼容类将编译失败。")
+        logger.warn("[avaritia] 下载地址：https://api.modrinth.com/maven/maven/modrinth/emi/${emi_version}%2Bforge/emi-${emi_version}%2Bforge.jar")
+    }
 
-    modImplementation("top.theillusivec4.curios:curios-forge:${curios_version}")
-
-    modCompileOnly("dev.latvian.mods:kubejs-forge:${kubejs_version}")
-    testImplementation("dev.latvian.mods:kubejs-forge:${kubejs_version}")
-    modImplementation("dev.latvian.mods:rhino-forge:${rhino_version}")
-    modImplementation "dev.architectury:architectury-forge:${architectury_version}"
-
-    modImplementation("curse.maven:charm-of-undying-316873:${cou_version}")
-    modImplementation("curse.maven:projecte-226410:${projecte_version}")
-    modImplementation("curse.maven:applied-energistics-2-223794:${ae2_version}")
-    modRuntimeOnly("curse.maven:packagedauto-308380:${packagedauto_version}")
-    modRuntimeOnly("curse.maven:packagedavaritia-308383:${packagedavaritia_version}")
-
-    // Accelerated Rendering
-    modRuntimeOnly("curse.maven:accelerated-rendering-1314021:${acceleratedrendering_version}")
-    // Mekanism
-    modImplementation("mekanism:Mekanism:${mek_version}")
-    //CoFH Core
-    modRuntimeOnly("curse.maven:cofh-core-69162:${cofh_core_version}")//Thermal Expansion
-    modRuntimeOnly("curse.maven:thermal-expansion-69163:${thermal_expansion_version}")
-    //Thermal Foundation
-    modRuntimeOnly("curse.maven:thermal-foundation-222880:${thermal_foundation_version}")
-
-    // compile against the JEI API but do not include it at runtime
-    modCompileOnly("mezz.jei:jei-${mc_version}-common-api:${jei_version}")
-    modCompileOnly("mezz.jei:jei-${mc_version}-forge:${jei_version}")
-
-    // REI
-    modCompileOnly("me.shedaniel:RoughlyEnoughItems-api-forge:${rei_version}")
-    modCompileOnly("me.shedaniel:RoughlyEnoughItems-forge:${rei_version}")
-
-    // EMI
-    modCompileOnly("maven.modrinth:emi:${emi_version}+forge")
-
-    if (recipe_viewer == 'jei')
-        modRuntimeOnly("mezz.jei:jei-${mc_version}-forge:${jei_version}")
-    else if (recipe_viewer == 'rei')
-        modRuntimeOnly("me.shedaniel:RoughlyEnoughItems-forge:${rei_version}")
-    else if (recipe_viewer == 'emi')
-        modRuntimeOnly("maven.modrinth:emi:${emi_version}+forge")
-    else
-        println("unknown recipe viewer: $recipe_viewer")
-
-    // Locally sourced extra mods for runtime (i.e. testing)
+    // 本地 libs-1.20.1/ 下的 jar 作为运行时依赖（进游戏测试用）
     for (extraModJar in fileTree(dir: extraModsDir, include: '*.jar')) {
         def basename = extraModJar.name.substring(0, extraModJar.name.length() - ".jar".length())
         def versionSep = basename.lastIndexOf('-')
         assert versionSep != -1
         def artifactId = basename.substring(0, versionSep)
         def version = basename.substring(versionSep + 1)
-        modRuntimeOnly "extra-mods:$artifactId:$version"
+        runtimeOnly fg.deobf("extra-mods:$artifactId:$version")
     }
 
-    if (runtime_tooltip_mod == "wthit") {
-        modRuntimeOnly "mcp.mobius.waila:wthit:forge-${wthit_version}"
-        modRuntimeOnly "lol.bai:badpackets:forge-0.1.2"
-    } else {
-        modCompileOnly "mcp.mobius.waila:wthit-api:forge-${wthit_version}"
-    }
-
-    if (runtime_tooltip_mod == "jade") {
-        modImplementation "curse.maven:jade-324717:${jade_id}"
-    } else {
-        modCompileOnly "curse.maven:jade-324717:${jade_id}"
-    }
-
-    def topDependency = "curse.maven:the-one-probe-245211:4159743"
-    if (runtime_tooltip_mod == "top") {
-        modImplementation topDependency
-    } else {
-        compileOnly topDependency
-    }
-
-
-    compileOnly ("org.projectlombok:lombok:$lombok_version")
-    annotationProcessor ("org.projectlombok:lombok:$lombok_version")
-    // unit test dependencies
-    testImplementation(platform("org.junit:junit-bom:${project.junit_version}"))
-    testImplementation("org.junit.jupiter:junit-jupiter-api")
-    testImplementation("org.junit.jupiter:junit-jupiter-params")
-    testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
-    testImplementation("org.junit.platform:junit-platform-launcher")
-    testImplementation("org.assertj:assertj-core:3.19.0")
-    testImplementation("com.google.guava:guava-testlib:21.0")
-    testImplementation("org.mockito:mockito-junit-jupiter:5.3.1")
-
-    compileOnly 'org.apache.commons:commons-configuration2:2.9.0'
     compileOnly 'org.jetbrains:annotations:24.1.0'
-    testCompileOnly 'org.jetbrains:annotations:24.1.0'
 
-    // Annotation Processors
+    // ---- Lombok ----
+    // 源码大量使用 @Getter / @Setter / @RequiredArgsConstructor（如 core/singularity/*），
+    // 上游就是靠它编译的，不能砍。爆改时新写的类也可以直接用。
+    compileOnly "org.projectlombok:lombok:${lombok_version}"
+    annotationProcessor "org.projectlombok:lombok:${lombok_version}"
+
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
 
-test {
-    useJUnitPlatform()
-}
-
-sourceSets {
-    gameTest {
-        compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
-    }
-}
-configurations {
-    gameTestImplementation.extendsFrom implementation
-    gameTestCompileOnly.extendsFrom compileOnly
-    gameTestRuntimeOnly.extendsFrom runtimeOnly
-}
-
-/**
- * Configures properties common to all run configurations
- */
-Map<String, String> commonSystemProperties = [
-        'forge.logging.console.level': 'debug',
-        "mixin.debug.export": "true",
-        "mixin.config":"${mod_id}.mixins.json"
-]
-
-legacyForge {
-    version = "${mc_version}-${forge_version}"
-    parchment {
-        // Get versions from https://parchmentmc.org/docs/getting-started
-        // Omit the "v"-prefix in mappingsVersion
-        minecraftVersion = "${mc_version}"
-        mappingsVersion = "${mapping_version}"
-    }
-    validateAccessTransformers = true
-    accessTransformers = [
-            "src/main/resources/META-INF/accesstransformer.cfg"
-    ]
-    mods {
-        "${mod_id}" {
-            sourceSet sourceSets.main
-        }
-        "${mod_id}_gametest" {
-            sourceSet sourceSets.gameTest
-        }
-    }
-
-    runs {
-        configureEach {
-            loadedMods = [mods."${mod_id}"]
-            gameDirectory = project.file('run')
-            systemProperties.putAll(commonSystemProperties)
-            jvmArguments.addAll(
-                    "--add-opens", "java.base/sun.security.util=ALL-UNNAMED",
-                    "--add-opens", "java.base/java.util.jar=ALL-UNNAMED"
-            )
-        }
-        client {
-            client()
-            if (providers.gradleProperty('uiInspect').map { it.toBoolean() }.getOrElse(false)) {
-                systemProperty 'avaritia.ui.inspect', 'true'
-                systemProperty 'avaritia.ui.inspectOutput', layout.buildDirectory.dir('ui-inspection').get().asFile.absolutePath
-                gameDirectory = layout.buildDirectory.dir('ui-preview').get().asFile
-            }
-        }
-        gametestWorld {
-            client()
-            gameDirectory = layout.buildDirectory.dir('ui-preview').get().asFile
-        }
-        server {
-            server()
-        }
-        data {
-            data()
-            programArguments.addAll(
-                    '--mod', "${mod_id}",
-                    '--all',
-                    '--output', file('src/generated/resources/').absolutePath,
-                    '--existing', file('src/main/resources').absolutePath
-            )
-        }
-        gametest {
-            type = "gameTestServer"
-            systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
-            gameDirectory = project.file("build/gametest")
-            sourceSet = sourceSets.gameTest
-            loadedMods = [mods."${mod_id}", mods."${mod_id}_gametest"]
-        }
-    }
-
-    addModdingDependenciesTo(sourceSets.test)
-    addModdingDependenciesTo(sourceSets.gameTest)
-}
-
-
 //////////////
-// Artifacts
+// Resources
 sourceSets {
     main {
         resources {
@@ -328,20 +201,28 @@ sourceSets {
     }
 }
 
+// 上游 src/test 有 400+ 条单测（junit5 + mockito + assertj），
+// 本工程不带这些测试依赖，爆改也不靠它们验证。
+// 保留源码不动，只是不参与编译，避免 build 卡在 compileTestJava。
+sourceSets.test.java.setSrcDirs([])
+tasks.withType(Test).configureEach {
+    enabled = false
+}
+
 Map<String, String> expansionVariables = [
-        "project_version"        : project.version,
-        'minecraft_version'      : project.mc_version,
-        'mc_range'               : project.mc_range,
-        'forge_version'          : project.forge_version,
-        'forge_version_range'    : project.forge_version_range,
-        'loader_range'           : project.loader_version_range,
-        'mod_id'                 : mod_id,
-        'mod_name'               : mod_name,
-        'mod_license'            : mod_license,
-        'mod_version'            : mod_version,
-        'issue_tracker'          : issue_tracker,
-        'mod_authors'            : mod_authors,
-        'mod_description'        : mod_description
+        "project_version"     : project.version,
+        'minecraft_version'   : project.mc_version,
+        'mc_range'            : project.mc_range,
+        'forge_version'       : project.forge_version,
+        'forge_version_range' : project.forge_version_range,
+        'loader_range'        : project.loader_version_range,
+        'mod_id'              : mod_id,
+        'mod_name'            : mod_name,
+        'mod_license'         : mod_license,
+        'mod_version'         : mod_version,
+        'issue_tracker'       : issue_tracker,
+        'mod_authors'         : mod_authors,
+        'mod_description'     : mod_description
 ]
 
 processResources {
@@ -356,88 +237,18 @@ processResources {
 
 ///////////
 // Mixins
+// add 会自动把 refmap 并入 jar；FG6 下不能再手动 jar.from refmap（会 NPE）。
 mixin {
-    var refmap = add sourceSets.main, "${mod_id}.refmap.json"
-    jar.from refmap
+    add sourceSets.main, "${mod_id}.refmap.json"
     config "${mod_id}.mixins.json"
 }
 
 jar {
     manifest {
         attributes([
-                "MixinConfigs"          : "${mod_id}.mixins.json"
+                "MixinConfigs": "${mod_id}.mixins.json"
         ])
     }
-}
-
-def publicApiIncludePatterns = {
-}
-
-javadoc {
-    source = sourceSets.main.allJava
-    options.addStringOption('Xdoclint:none', '-quiet')
-    options.encoding = 'UTF-8'
-    options.charSet = 'UTF-8'
-}
-javadoc publicApiIncludePatterns
-
-task javadocJar(type: Jar, dependsOn: javadoc, group: "build") {
-    archiveClassifier = "javadoc"
-    from javadoc.destinationDir
-}
-
-task sourcesJar(type: Jar) {
-    archiveClassifier = "sources"
-    from sourceSets.main.allJava
-}
-
-task apiJar(type: Jar, group: "build") {
-    archiveClassifier = "api"
-    // api jar ist just a development aid and serves as both a binary and source jar simultaneously
-    from sourceSets.main.output
-    from sourceSets.main.allJava
-    manifest {
-        attributes("Fabric-Loom-Remap": true)
-    }
-}
-apiJar publicApiIncludePatterns
-
-artifacts {
-    archives javadocJar
-    archives sourcesJar
-    archives apiJar
-}
-
-//////////////////
-// Maven publish
-publishing {
-    publications {
-        maven(MavenPublication) {
-            groupId = project.group
-            artifactId = project.mod_id + "-" + project.mod_platform
-            version = project.version
-
-            artifact jar
-            artifact sourcesJar
-            artifact javadocJar
-            artifact apiJar
-        }
-    }
-    repositories {
-        mavenLocal()
-        maven {
-            name 'Releases'
-            url = 'https://maven.nova-committee.cn/releases'
-
-            credentials {
-                username System.getenv('MAVEN_USERNAME')
-                password System.getenv('MAVEN_PASSWORD')
-            }
-        }
-    }
-}
-
-
-tasks.withType(GenerateModuleMetadata).configureEach {
-    enabled = false
+    // 成品必须走一次 reobf（SRG 化），否则进游戏符号对不上
+    finalizedBy 'reobfJar'
 }

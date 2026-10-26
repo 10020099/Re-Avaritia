@@ -57,6 +57,85 @@ public class ModConfig {
 
     public static final ForgeConfigSpec.BooleanValue useAdvanceTooltips;
 
+    // ---- 无尽套防护 / 回血 ----
+    /** 回血总开关。 */
+    public static final ForgeConfigSpec.BooleanValue wardRegenEnabled;
+    /** 每次回血量（点）。配合间隔算速度。 */
+    public static final ForgeConfigSpec.DoubleValue wardRegenAmount;
+    /** 回血间隔（tick）。1 = 每 tick 都回。 */
+    public static final ForgeConfigSpec.IntValue wardRegenInterval;
+    /** 是否按最大血量百分比回血（开则每次回 maxHealth × percentage）。 */
+    public static final ForgeConfigSpec.BooleanValue wardRegenUsePercent;
+    /** 百分比模式下的每次回血比例。 */
+    public static final ForgeConfigSpec.DoubleValue wardRegenPercent;
+
+    // ---- 无尽套防护：机制开关（一一对应 InfinityWard 的 flag key） ----
+    /**
+     * <p>这一组是<b>防护链各层</b>的独立闸门。默认全开；分层暴露的目的是让出问题时
+     * 能二分定位是哪一层在起作用。</p>
+     *
+     * <p>优先级：JVM 参数 {@code -Davaritia.ward.&lt;key&gt;=false} &gt; 本配置文件 &gt; 默认值。
+     * JVM 参数最高，是为了在不改配置文件的前提下做临时对照实验。</p>
+     */
+    public static final ForgeConfigSpec.BooleanValue wardHealth;
+    public static final ForgeConfigSpec.BooleanValue wardFloor;
+    public static final ForgeConfigSpec.BooleanValue wardErasure;
+    public static final ForgeConfigSpec.BooleanValue wardRead;
+    public static final ForgeConfigSpec.BooleanValue wardField;
+    public static final ForgeConfigSpec.BooleanValue wardDying;
+    public static final ForgeConfigSpec.BooleanValue wardDrop;
+    public static final ForgeConfigSpec.BooleanValue wardDie;
+    public static final ForgeConfigSpec.BooleanValue wardMaxHealth;
+    public static final ForgeConfigSpec.BooleanValue wardAuthority;
+    public static final ForgeConfigSpec.BooleanValue wardFullLock;
+    public static final ForgeConfigSpec.BooleanValue wardIdentity;
+    public static final ForgeConfigSpec.BooleanValue wardKick;
+
+    /**
+     * 供 {@code InfinityWard} 读取某个机制开关。
+     *
+     * <p>分层的意义：{@code InfinityWard} 在类初始化时就会读开关，而那时本配置
+     * <b>还没加载</b>。{@code ForgeConfigSpec} 的取值在未加载时会抛异常，
+     * 所以这里统一 try-catch，拿不到就返回 {@code null} 表示「还不知道」，
+     * 由调用方回落到默认值，等配置加载完成后再 {@code InfinityWard.refresh()} 一次。</p>
+     *
+     * @param key {@code InfinityWard} 的 flag key
+     * @return 配置值；未加载或 key 未知时返回 {@code null}
+     */
+    public static Boolean wardSwitch(String key) {
+        try {
+            ForgeConfigSpec.BooleanValue value = switch (key) {
+                case "health" -> wardHealth;
+                case "floor" -> wardFloor;
+                case "erasure" -> wardErasure;
+                case "read" -> wardRead;
+                case "field" -> wardField;
+                case "dying" -> wardDying;
+                case "drop" -> wardDrop;
+                case "die" -> wardDie;
+                case "maxhealth" -> wardMaxHealth;
+                case "authority" -> wardAuthority;
+                case "full_lock" -> wardFullLock;
+                case "identity" -> wardIdentity;
+                case "kick" -> wardKick;
+                default -> null;
+            };
+            return value == null ? null : value.get();
+        } catch (Throwable notLoaded) {
+            return null;
+        }
+    }
+
+    // ---- 击杀结算（左键秒杀的归属 / 掉落 / 经验） ----
+    /** 强行归属：成就、进度、统计、计分板。 */
+    public static final ForgeConfigSpec.BooleanValue swordForceCredit;
+    /** 强行掉落：战利品表 + 装备掉落（抢夺附魔自动生效）。 */
+    public static final ForgeConfigSpec.BooleanValue swordForceLoot;
+    /** 强行补经验。 */
+    public static final ForgeConfigSpec.BooleanValue swordForceXp;
+    /** 补跑目标自己的 die() 覆写（授予进度、生成战利品箱等）。 */
+    public static final ForgeConfigSpec.BooleanValue swordReplayDeathHook;
+
     //SERVER
     static {
         final var common = new ForgeConfigSpec.Builder();
@@ -107,6 +186,46 @@ public class ModConfig {
         bootSpeedBackwardMultiplier = buildDouble(common, "config.avaritia.boot_speed_backward_multiplier", 0.25, 0.01, 1.0, "config.avaritia.boot_speed_backward_multiplier.tooltip");
         bootSpeedStrafingMultiplier = buildDouble(common, "config.avaritia.boot_speed_strafing_multiplier", 0.45, 0.01, 1.0, "config.avaritia.boot_speed_strafing_multiplier");
         bootSpeedSprintingMultiplier = buildDouble(common, "config.avaritia.boot_speed_sprinting_multiplier", 0.2, 0.01, 1.0, "config.avaritia.boot_speed_sprinting_multiplier");
+        common.pop();
+        // 无尽套防护 / 回血：单独一节，方便在界面里成组显示
+        common.push("ward");
+        wardRegenEnabled = buildBoolean(common, "config.avaritia.ward_regen_enabled", true,
+                "config.avaritia.ward_regen_enabled.tooltip");
+        wardRegenInterval = buildInt(common, "config.avaritia.ward_regen_interval", 20, 1, 200,
+                "config.avaritia.ward_regen_interval.tooltip");
+        wardRegenAmount = buildDouble(common, "config.avaritia.ward_regen_amount", 1.0, 0.1, 100.0,
+                "config.avaritia.ward_regen_amount.tooltip");
+        wardRegenUsePercent = buildBoolean(common, "config.avaritia.ward_regen_use_percent", false,
+                "config.avaritia.ward_regen_use_percent.tooltip");
+        wardRegenPercent = buildDouble(common, "config.avaritia.ward_regen_percent", 5.0, 0.1, 100.0,
+                "config.avaritia.ward_regen_percent.tooltip");
+        common.pop();
+        // 机制开关：防护链各层的独立闸门（一一对应 InfinityWard 的 flag key）
+        common.push("ward_switch");
+        wardHealth = buildBoolean(common, "config.avaritia.ward.health", true, "config.avaritia.ward.health.tooltip");
+        wardFloor = buildBoolean(common, "config.avaritia.ward.floor", true, "config.avaritia.ward.floor.tooltip");
+        wardAuthority = buildBoolean(common, "config.avaritia.ward.authority", true, "config.avaritia.ward.authority.tooltip");
+        wardFullLock = buildBoolean(common, "config.avaritia.ward.full_lock", true, "config.avaritia.ward.full_lock.tooltip");
+        wardMaxHealth = buildBoolean(common, "config.avaritia.ward.maxhealth", true, "config.avaritia.ward.maxhealth.tooltip");
+        wardRead = buildBoolean(common, "config.avaritia.ward.read", true, "config.avaritia.ward.read.tooltip");
+        wardDying = buildBoolean(common, "config.avaritia.ward.dying", true, "config.avaritia.ward.dying.tooltip");
+        wardDie = buildBoolean(common, "config.avaritia.ward.die", true, "config.avaritia.ward.die.tooltip");
+        wardDrop = buildBoolean(common, "config.avaritia.ward.drop", true, "config.avaritia.ward.drop.tooltip");
+        wardErasure = buildBoolean(common, "config.avaritia.ward.erasure", true, "config.avaritia.ward.erasure.tooltip");
+        wardIdentity = buildBoolean(common, "config.avaritia.ward.identity", true, "config.avaritia.ward.identity.tooltip");
+        wardField = buildBoolean(common, "config.avaritia.ward.field", true, "config.avaritia.ward.field.tooltip");
+        wardKick = buildBoolean(common, "config.avaritia.ward.kick", true, "config.avaritia.ward.kick.tooltip");
+        common.pop();
+        // 击杀结算：左键秒杀不走原版攻击管线，这三条决定要不要替它补齐原版结算
+        common.push("kill_settlement");
+        swordForceCredit = buildBoolean(common, "config.avaritia.sword_force_credit", true,
+                "config.avaritia.sword_force_credit.tooltip");
+        swordForceLoot = buildBoolean(common, "config.avaritia.sword_force_loot", true,
+                "config.avaritia.sword_force_loot.tooltip");
+        swordForceXp = buildBoolean(common, "config.avaritia.sword_force_xp", true,
+                "config.avaritia.sword_force_xp.tooltip");
+        swordReplayDeathHook = buildBoolean(common, "config.avaritia.sword_replay_death_hook", true,
+                "config.avaritia.sword_replay_death_hook.tooltip");
         common.pop();
         COMMON = common.build();
     }

@@ -16,6 +16,7 @@ out
 # gradle
 build
 .gradle
+.tmp
 
 # other
 eclipse
@@ -29,3 +30,6 @@ CLAUDE.md
 .serena
 .eclipse
 .claude
+# local build artifacts (never commit)
+*.bak
+libs/

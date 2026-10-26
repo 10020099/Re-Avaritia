@@ -9,6 +9,9 @@ import committee.nova.mods.avaritia.common.entity.ImmortalItemEntity;
 import committee.nova.mods.avaritia.init.config.ModConfig;
 import committee.nova.mods.avaritia.init.registry.*;
 import committee.nova.mods.avaritia.util.ToolUtils;
+import committee.nova.mods.avaritia.ward.InfinityStrike;
+import committee.nova.mods.avaritia.ward.KillSettlement;
+import committee.nova.mods.avaritia.ward.WardGuard;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -52,6 +55,21 @@ import java.util.List;
  * Version: 1.0
  */
 public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISwitchable, IUndamageable, IToolTransform {
+
+    /**
+     * 「本类的 die() 已经自带死亡事件」标记。
+     *
+     * <p>上游 1.4.2 的 {@link #die(LivingEntity, DamageSource)} 丢弃了
+     * {@code ForgeHooks.onLivingDeath} 的返回值，导致事件被取消后仍然强制判死。
+     * 本工程已在方法体内补上，并按原版语义处理取消。</p>
+     *
+     * <p><b>外部补丁必须先检查这个字段。</b>例如 Avaritia Guard 的
+     * {@code ReDieDeathEventMixin} 会在 {@code die} 的 HEAD 再补发一次
+     * {@code LivingDeathEvent}——源码已经补过的话，同一个事件就会发两次，
+     * 任何监听者（任务、统计、掉落）都会结算两遍。</p>
+     */
+    public static final boolean NATIVE_DEATH_EVENT = true;
+
     public InfinitySwordItem() {
         super(ModToolTiers.INFINITY, 900, 0F, (new Properties())
                 .rarity(ModRarities.COSMIC)
@@ -86,7 +104,9 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
 
             if (endlessDamage) {
                 if (victim.isDeadOrDying()) {
-                    victim.setHealth(0);//设置血量为零
+                    // A 类五道手段：上限归零 + 当前归零 + 清吸收 + 清保命效果 + 治疗抑制。
+                    // 顺序在 InfinityStrike 里定死了，不要在这里拆开调用。
+                    InfinityStrike.execute(victim);
                     this.die(victim, damageSource);//修正设置死亡
                 }
             }
@@ -109,6 +129,10 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         if (victim.level().isClientSide || victim.isDeadOrDying()) {
             return false;
         } else {
+
+            // 攻击前先削掉血量防护：伤害吸收、抗性/再生/生命提升效果、无敌帧。
+            // 必须在下面的 setHealth 之前，否则这一刀会被吸收或抗性吃掉。
+            InfinityStrike.prepare(victim);
 
             if (victim.isMultipartEntity()) {
                 for (Entity part :victim.getParts()) {
@@ -204,17 +228,37 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
 
     public void die(LivingEntity victim, DamageSource pDamageSource) {
         if (!victim.isRemoved() && !victim.dead) {
-            // Infinity damage remains terminal, but death observers must still see the attributed kill.
-            ForgeHooks.onLivingDeath(victim, pDamageSource);
+            // ★ 死亡事件的语义在此处被重新定义，改之前请先读完这一段。
+            //
+            // 原版是：`if (!ForgeHooks.onLivingDeath(this, source)) return;`
+            // 也就是事件一被取消，后面的 awardKillScore / killedEntity / 掉落全部跳过。
+            //
+            // 但寰宇剑的左键根本不走原版管线（onLeftClickEntity 直接 return true，
+            // 把 Player.attack 短路掉），血量是这里 setHealth 硬写的，不是 hurt 算出来的。
+            // 如果照抄「取消就全放弃」，那么整合包里任何监听 LivingDeathEvent 的模组
+            // （死亡替代 / 复活 / 无敌帧 / BOSS 保护 / 反作弊）都能让一次实打实的击杀
+            // 变成「血量归零但没有任何人记这笔账」—— 表现就是成就进度不涨、掉落为零、
+            // 实体卡在死亡状态被别的模组收尸。
+            //
+            // 所以这里把两件事拆开：
+            //   1. LivingDeathEvent 照常派发（FTB Quests 这类按事件计数的模组要它）；
+            //   2. 「击杀的记账」不再受事件结论影响，一律由 KillSettlement 补全。
+            // 只有「自己人（四件无尽甲）复活」这一条仍然真正放弃结算。
+
+            boolean cancelled = ForgeHooks.onLivingDeath(victim, pDamageSource);
+
+            if (cancelled && WardGuard.shouldResurrect(victim)) {
+                // 自己人：事件被取消 + 佩戴完整防护 → 真的不让他死
+                if (victim.getHealth() <= 0.0F) {
+                    victim.setHealth(1.0F);
+                }
+                return;
+            }
             if (victim.isRemoved() || victim.dead) {
                 return;
             }
+
             victim.setHealth(0.0F);
-            Entity entity = pDamageSource.getEntity();
-            LivingEntity livingentity = victim.getKillCredit();
-            if (victim.deathScore >= 0 && livingentity != null) {
-                livingentity.awardKillScore(victim, victim.deathScore, pDamageSource);
-            }
 
             if (victim.isSleeping()) {
                 victim.stopSleeping();
@@ -228,11 +272,11 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             victim.getCombatTracker().recheckStatus();
             Level level = victim.level();
             if (level instanceof ServerLevel serverlevel) {
-                if (entity == null || entity.killedEntity(serverlevel, victim)) {
-                    victim.gameEvent(GameEvent.ENTITY_DIE);
-                    victim.dropAllDeathLoot(pDamageSource);
-                    this.createWitherRose(victim, livingentity);
-                }
+                // 归属 + 掉落 + 经验，全部由我们自己发。
+                // createWitherRose 保持原样（它跟战利品无关，是凋灵特有效果）。
+                KillSettlement.settle(serverlevel, victim, victim.getKillCredit(), pDamageSource);
+                victim.gameEvent(GameEvent.ENTITY_DIE);
+                this.createWitherRose(victim, victim.getKillCredit());
 
                 victim.level().broadcastEntityEvent(victim, (byte) 3);
             }

@@ -307,6 +307,9 @@ public class InfinityHandler {
         if (event.getEntity() instanceof Player player) {
             if (isInfiniteOrUsingInfinityElytra(player) && !damageSource.is(ModDamageTypes.INFINITY)) {
                 event.setAmount(0.0F);
+                // 保持上游行为：清受击/死亡计时，避免"零伤害却红屏闪"。
+                // 穿戴者的回血不依赖原版饱食度机制，由 HealthWard.regenerate 主动补
+                // （轮盘模组同款"反转再生"：每 N tick heal(1.0F)）。
                 player.hurtTime = 0;
                 player.deathTime = 0;
             }

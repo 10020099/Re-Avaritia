@@ -209,6 +209,29 @@ public class AvaritiaConfigScreen extends Screen {
         addDoubleEntry("boot_speed_sprinting_multiplier", ModConfig.bootSpeedSprintingMultiplier, 0.01, 1.0,
                 Component.translatable("config.avaritia.boot_speed_sprinting_multiplier.tooltip"),
                 ModConfig.bootSpeedSprintingMultiplier::set, ModConfig.bootSpeedSprintingMultiplier);
+
+        // ---- 无尽套防护 / 回血 ----
+        addCategoryHeader("config.avaritia.category.ward");
+
+        addBooleanEntry("ward_regen_enabled", ModConfig.wardRegenEnabled,
+                Component.translatable("config.avaritia.ward_regen_enabled.tooltip"),
+                ModConfig.wardRegenEnabled::set, ModConfig.wardRegenEnabled);
+
+        addIntEntry("ward_regen_interval", ModConfig.wardRegenInterval, 1, 200,
+                Component.translatable("config.avaritia.ward_regen_interval.tooltip"),
+                ModConfig.wardRegenInterval::set, ModConfig.wardRegenInterval);
+
+        addDoubleEntry("ward_regen_amount", ModConfig.wardRegenAmount, 0.1, 100.0,
+                Component.translatable("config.avaritia.ward_regen_amount.tooltip"),
+                ModConfig.wardRegenAmount::set, ModConfig.wardRegenAmount);
+
+        addBooleanEntry("ward_regen_use_percent", ModConfig.wardRegenUsePercent,
+                Component.translatable("config.avaritia.ward_regen_use_percent.tooltip"),
+                ModConfig.wardRegenUsePercent::set, ModConfig.wardRegenUsePercent);
+
+        addDoubleEntry("ward_regen_percent", ModConfig.wardRegenPercent, 0.1, 100.0,
+                Component.translatable("config.avaritia.ward_regen_percent.tooltip"),
+                ModConfig.wardRegenPercent::set, ModConfig.wardRegenPercent);
     }
 
     private void resetToDefaults() {
@@ -254,6 +277,13 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.bootSpeedStrafingMultiplier.set(ModConfig.bootSpeedStrafingMultiplier.getDefault());
         ModConfig.bootSpeedBase.set(ModConfig.bootSpeedBase.getDefault());
         ModConfig.bootSpeedFlyingMultiplier.set(ModConfig.bootSpeedFlyingMultiplier.getDefault());
+
+        // 无尽套防护 / 回血
+        ModConfig.wardRegenEnabled.set(ModConfig.wardRegenEnabled.getDefault());
+        ModConfig.wardRegenInterval.set(ModConfig.wardRegenInterval.getDefault());
+        ModConfig.wardRegenAmount.set(ModConfig.wardRegenAmount.getDefault());
+        ModConfig.wardRegenUsePercent.set(ModConfig.wardRegenUsePercent.getDefault());
+        ModConfig.wardRegenPercent.set(ModConfig.wardRegenPercent.getDefault());
     }
 
 
