@@ -141,6 +141,20 @@ public final class RecordSuppressor {
         if (entity == null || entity.level() == null) {
             return;
         }
+        // ★ 只对「穿戴齐全的实体」工作 —— 在这里再判一次，不看调用方。
+        //
+        // 调用方（服务端心跳、客户端 tick）前面已经有各自的穿戴判定，但那属于
+        // 「调用方自觉」。占位一旦发生就收不回来，所以真正的门槛必须放在本方法内部：
+        // 将来任何新的调用点都不会绕过它，「只对穿戴者生效」这条性质由本类自己保证。
+        //
+        // 判据来源：四件套穿齐（原版装备槽），与其它防护层用的是同一个判据。
+        if (!InfinityWard.hasFullSet(entity)) {
+            return;
+        }
+        // 超级防御关闭时不做任何占位/扫描工作
+        if (!InfinityWard.SUPER_DEFENSE) {
+            return;
+        }
         // ★ 客户端也必须跑。
         //
         // 这里曾经有个致命错误：第一行就 `if (isClientSide()) return;`。
