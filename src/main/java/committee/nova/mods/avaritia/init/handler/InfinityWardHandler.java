@@ -2,6 +2,7 @@ package committee.nova.mods.avaritia.init.handler;
 
 import committee.nova.mods.avaritia.ward.ErasureWard;
 import committee.nova.mods.avaritia.ward.FieldWard;
+import committee.nova.mods.avaritia.ward.HealthConsistency;
 import committee.nova.mods.avaritia.ward.HealthWard;
 import committee.nova.mods.avaritia.ward.IdentityWard;
 import committee.nova.mods.avaritia.ward.InfinityWard;
@@ -9,6 +10,7 @@ import committee.nova.mods.avaritia.ward.KickWard;
 import committee.nova.mods.avaritia.ward.MaidCompat;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -63,11 +65,104 @@ public final class InfinityWardHandler {
         }
         ErasureWard.maintain(entity);
         FieldWard.tick(entity);
+        // 一致性检查最先：读数若被外部夹住，下面几步拿到的都是假值
+        HealthConsistency.verify(entity);
         // 先修最大上限，再修当前血量：上限没修好时地板补出来的数值没有意义
         HealthWard.guardMaxHealth(entity);
         HealthWard.floor(entity);
         // 主动回血（轮盘"反转再生"同款）：独立的通道，不依赖原版饱食度机制
         HealthWard.regenerate(entity);
+    }
+
+    /**
+     * 服务端 tick 兜底驱动（<b>不依赖实体 tick</b>）。
+     *
+     * <h3>为什么必须有这一条</h3>
+     * <p>{@link #onLivingTick} 挂在 {@code LivingEvent.LivingTickEvent} 上，
+     * 而这个事件是在 {@code LivingEntity.tick()} <b>内部</b>派发的。只要有任何一方把
+     * {@code tick()} 整体跳过，事件根本不会发出——血量恢复、上限修复、主动回血
+     * 全部停摆，防御链从根上断掉。</p>
+     *
+     * <p>把 {@code tick()} 整个跳过并不是理论上的可能性：运行时字节码重定义
+     * （{@code Instrumentation.retransformClasses}）在方法开头插一句
+     * {@code if (条件) return;} 就能做到，而且检查的是<b>它自己的</b>状态。
+     * 这种情况下实体看起来还在，但它已经不 tick 了。</p>
+     *
+     * <p>本方法直接遍历玩家列表，走服务端 tick，任何在实体方法体里做的手脚都碰不到它。
+     * 只做存活最关键的三件事：修上限、恢复血量、主动回血。
+     * {@code FieldWard} 有内部节奏状态，仍留在实体 tick 里，避免一 tick 跑两次。</p>
+     */
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        var server = event.getServer();
+        if (server == null) {
+            return;
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            try {
+                if (!InfinityWard.isProtected(player)) {
+                    continue;
+                }
+                // 一致性检查放在最前：如果读数被外部夹住，后面几步拿到的都是假值
+                HealthConsistency.verify(player);
+                HealthWard.guardMaxHealth(player);
+                HealthWard.floor(player);
+                HealthWard.regenerate(player);
+            } catch (Throwable ignored) {
+                // 单个玩家出问题不该中断整轮
+            }
+        }
+    }
+
+    /**
+     * 客户端每 tick 维护：<b>让客户端的血量读数保持正常</b>。
+     *
+     * <h2>为什么客户端也要做</h2>
+     * <p>「死亡界面」是<b>客户端</b>根据自己的血量弹出来的，不是服务端决定的。
+     * 完整链路是：</p>
+     * <pre>
+     * 某处把血量读数夹低（两端各有一份记录）
+     *   → 服务端读到低值，把它写进 ClientboundSetHealthPacket 下发
+     *     → 客户端 LocalPlayer 血量变低
+     *       → 客户端弹死亡界面
+     *         → 玩家点重生 → 请求到服务端 → PlayerList.respawn() 换实体
+     * </pre>
+     *
+     * <p>关键点：<b>客户端自己也有一份夹取记录</b>。即使服务端补发满血包，
+     * 客户端 {@code getHealth()} 仍会取 {@code min(槽值, 客户端记录)}，
+     * 结果还是低值。所以必须两端都抑制，只修服务端等于没修。</p>
+     */
+    @SubscribeEvent
+    public static void onClientTick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
+        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) {
+            return;
+        }
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        var player = mc.player;
+        if (player == null || mc.level == null) {
+            return;
+        }
+        try {
+            if (!InfinityWard.isProtected(player)) {
+                return;
+            }
+            // 客户端同样要抑制外部记录值
+            committee.nova.mods.avaritia.ward.RecordSuppressor.suppress(player);
+
+            // 再把同步槽抬回上限：客户端读血量的另一个来源
+            float max = player.getMaxHealth();
+            if (max > 0.0F) {
+                Float slot = HealthConsistency.storedHealth(player);
+                if (slot == null || slot < max - 0.01F) {
+                    HealthConsistency.forceStore(player, max);
+                }
+            }
+        } catch (Throwable ignored) {
+            // 客户端异常不该影响游戏
+        }
     }
 
     /** 下线时清掉所有快照，避免 UUID 长期驻留。 */
@@ -77,6 +172,7 @@ public final class InfinityWardHandler {
         ErasureWard.forget(id);
         FieldWard.forget(id);
         HealthWard.forget(id);
+        HealthConsistency.forget(id);
         IdentityWard.forget(id);
         KickWard.forget(id);
         // ErasureWard uses strong entity references while an attack is being repaired;

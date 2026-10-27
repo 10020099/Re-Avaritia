@@ -232,6 +232,91 @@ public class AvaritiaConfigScreen extends Screen {
         addDoubleEntry("ward_regen_percent", ModConfig.wardRegenPercent, 0.1, 100.0,
                 Component.translatable("config.avaritia.ward_regen_percent.tooltip"),
                 ModConfig.wardRegenPercent::set, ModConfig.wardRegenPercent);
+
+        // ---- 无尽套防护：机制开关（防护链各层的独立闸门）----
+        // 默认全开。分层暴露的目的：出问题时能二分定位是哪一层在起作用。
+        // 注意：JVM 参数 -Davaritia.ward.<key>=false 的优先级高于这里。
+        addCategoryHeader("config.avaritia.category.ward_switch");
+
+        addBooleanEntry("ward.health", ModConfig.wardHealth,
+                Component.translatable("config.avaritia.ward.health.tooltip"),
+                ModConfig.wardHealth::set, ModConfig.wardHealth);
+
+        addBooleanEntry("ward.authority", ModConfig.wardAuthority,
+                Component.translatable("config.avaritia.ward.authority.tooltip"),
+                ModConfig.wardAuthority::set, ModConfig.wardAuthority);
+
+        addBooleanEntry("ward.full_lock", ModConfig.wardFullLock,
+                Component.translatable("config.avaritia.ward.full_lock.tooltip"),
+                ModConfig.wardFullLock::set, ModConfig.wardFullLock);
+
+        addBooleanEntry("ward.maxhealth", ModConfig.wardMaxHealth,
+                Component.translatable("config.avaritia.ward.maxhealth.tooltip"),
+                ModConfig.wardMaxHealth::set, ModConfig.wardMaxHealth);
+
+        addBooleanEntry("ward.floor", ModConfig.wardFloor,
+                Component.translatable("config.avaritia.ward.floor.tooltip"),
+                ModConfig.wardFloor::set, ModConfig.wardFloor);
+
+        addBooleanEntry("ward.read", ModConfig.wardRead,
+                Component.translatable("config.avaritia.ward.read.tooltip"),
+                ModConfig.wardRead::set, ModConfig.wardRead);
+
+        addBooleanEntry("ward.dying", ModConfig.wardDying,
+                Component.translatable("config.avaritia.ward.dying.tooltip"),
+                ModConfig.wardDying::set, ModConfig.wardDying);
+
+        addBooleanEntry("ward.die", ModConfig.wardDie,
+                Component.translatable("config.avaritia.ward.die.tooltip"),
+                ModConfig.wardDie::set, ModConfig.wardDie);
+
+        addBooleanEntry("ward.drop", ModConfig.wardDrop,
+                Component.translatable("config.avaritia.ward.drop.tooltip"),
+                ModConfig.wardDrop::set, ModConfig.wardDrop);
+
+        addBooleanEntry("ward.erasure", ModConfig.wardErasure,
+                Component.translatable("config.avaritia.ward.erasure.tooltip"),
+                ModConfig.wardErasure::set, ModConfig.wardErasure);
+
+        addBooleanEntry("ward.identity", ModConfig.wardIdentity,
+                Component.translatable("config.avaritia.ward.identity.tooltip"),
+                ModConfig.wardIdentity::set, ModConfig.wardIdentity);
+
+        addBooleanEntry("ward.field", ModConfig.wardField,
+                Component.translatable("config.avaritia.ward.field.tooltip"),
+                ModConfig.wardField::set, ModConfig.wardField);
+
+        addBooleanEntry("ward.kick", ModConfig.wardKick,
+                Component.translatable("config.avaritia.ward.kick.tooltip"),
+                ModConfig.wardKick::set, ModConfig.wardKick);
+
+        // 超级防御：从源头掐断「按实体继承链改写字节码」的那类实现。
+        addBooleanEntry("ward.super_defense", ModConfig.wardSuperDefense,
+                Component.translatable("config.avaritia.ward.super_defense.tooltip"),
+                ModConfig.wardSuperDefense::set, ModConfig.wardSuperDefense);
+
+        // ---- 击杀回退（直写血量不生效时的后续手段）----
+        addCategoryHeader("config.avaritia.category.kill_fallback");
+
+        addBooleanEntry("kill_verify", ModConfig.killVerify,
+                Component.translatable("config.avaritia.kill_verify.tooltip"),
+                ModConfig.killVerify::set, ModConfig.killVerify);
+
+        addBooleanEntry("kill_hurt_fallback", ModConfig.killHurtFallback,
+                Component.translatable("config.avaritia.kill_hurt_fallback.tooltip"),
+                ModConfig.killHurtFallback::set, ModConfig.killHurtFallback);
+
+        addBooleanEntry("kill_proxy", ModConfig.killProxy,
+                Component.translatable("config.avaritia.kill_proxy.tooltip"),
+                ModConfig.killProxy::set, ModConfig.killProxy);
+
+        addIntEntry("kill_proxy_max_attempts", ModConfig.killProxyMaxAttempts, 0, 512,
+                Component.translatable("config.avaritia.kill_proxy_max_attempts.tooltip"),
+                ModConfig.killProxyMaxAttempts::set, ModConfig.killProxyMaxAttempts);
+
+        addIntEntry("kill_fallback_timeout_seconds", ModConfig.killFallbackTimeoutSeconds, 5, 7200,
+                Component.translatable("config.avaritia.kill_fallback_timeout_seconds.tooltip"),
+                ModConfig.killFallbackTimeoutSeconds::set, ModConfig.killFallbackTimeoutSeconds);
     }
 
     private void resetToDefaults() {
@@ -284,6 +369,32 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.wardRegenAmount.set(ModConfig.wardRegenAmount.getDefault());
         ModConfig.wardRegenUsePercent.set(ModConfig.wardRegenUsePercent.getDefault());
         ModConfig.wardRegenPercent.set(ModConfig.wardRegenPercent.getDefault());
+
+        // 无尽套防护：机制开关
+        ModConfig.wardHealth.set(ModConfig.wardHealth.getDefault());
+        ModConfig.wardAuthority.set(ModConfig.wardAuthority.getDefault());
+        ModConfig.wardFullLock.set(ModConfig.wardFullLock.getDefault());
+        ModConfig.wardMaxHealth.set(ModConfig.wardMaxHealth.getDefault());
+        ModConfig.wardFloor.set(ModConfig.wardFloor.getDefault());
+        ModConfig.wardRead.set(ModConfig.wardRead.getDefault());
+        ModConfig.wardDying.set(ModConfig.wardDying.getDefault());
+        ModConfig.wardDie.set(ModConfig.wardDie.getDefault());
+        ModConfig.wardDrop.set(ModConfig.wardDrop.getDefault());
+        ModConfig.wardErasure.set(ModConfig.wardErasure.getDefault());
+        ModConfig.wardIdentity.set(ModConfig.wardIdentity.getDefault());
+        ModConfig.wardField.set(ModConfig.wardField.getDefault());
+        ModConfig.wardKick.set(ModConfig.wardKick.getDefault());
+        ModConfig.wardSuperDefense.set(ModConfig.wardSuperDefense.getDefault());
+
+        // 恢复默认也是一次改动，同样要立刻刷新，否则要重启才生效
+        committee.nova.mods.avaritia.ward.InfinityWard.refresh();
+
+        // 击杀回退
+        ModConfig.killVerify.set(ModConfig.killVerify.getDefault());
+        ModConfig.killHurtFallback.set(ModConfig.killHurtFallback.getDefault());
+        ModConfig.killProxy.set(ModConfig.killProxy.getDefault());
+        ModConfig.killProxyMaxAttempts.set(ModConfig.killProxyMaxAttempts.getDefault());
+        ModConfig.killFallbackTimeoutSeconds.set(ModConfig.killFallbackTimeoutSeconds.getDefault());
     }
 
 
@@ -293,7 +404,15 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia." + titleKey),
                 description,
                 configValue.get(),
-                onValueChange,
+                // ★ 写入之后立刻刷新防护开关，做到「点了就生效」。
+                //
+                // 之前只有配置加载 / 重载事件会调 InfinityWard.refresh()，
+                // 而在界面里改值是直接 set 到 ForgeConfigSpec 上，
+                // 那两个事件都不会触发 —— 结果是改了开关必须重启才生效。
+                v -> {
+                    onValueChange.accept(v);
+                    committee.nova.mods.avaritia.ward.InfinityWard.refresh();
+                },
                 valueSupplier
         ));
     }

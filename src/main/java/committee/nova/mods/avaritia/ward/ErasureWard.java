@@ -28,6 +28,12 @@ public final class ErasureWard {
     private static final long MEMORY_TICKS = 100L;
     private static final double ERASE_COORD_LIMIT = 3000.0D;
     private static final Map<UUID, Snapshot> TRACKED = new ConcurrentHashMap<>();
+
+    /** 诊断开关：{@code -Davaritia.ward.diag=true}。 */
+    private static final boolean DIAG = Boolean.getBoolean("avaritia.ward.diag");
+
+    /** 诊断日志节流：UUID → 上次打印的 tick。 */
+    private static final Map<UUID, Long> DIAG_LAST = new ConcurrentHashMap<>();
     private static final Field DEAD = findField(LivingEntity.class, boolean.class, "dead", "f_20890_");
     private static final Field REMOVAL_REASON = findField(Entity.class, Entity.RemovalReason.class,
             "removalReason", "f_146795_");
@@ -170,6 +176,31 @@ public final class ErasureWard {
     public static boolean shouldWardRemoval(Entity entity, Entity.RemovalReason reason, String source) {
         if (!InfinityWard.ERASURE_WARD || !(entity instanceof LivingEntity living)) {
             return false;
+        }
+        // 诊断：把「谁在移除受保护实体」的调用栈打出来。
+        // 这是定位死亡源头的唯一可靠方式 —— 不再靠猜。
+        if (DIAG && entity instanceof net.minecraft.world.entity.player.Player) {
+            Long last = DIAG_LAST.get(entity.getUUID());
+            long now = entity.level() == null ? 0L : entity.level().getGameTime();
+            if (last == null || now - last >= 40L) {
+                DIAG_LAST.put(entity.getUUID(), now);
+                StringBuilder sb = new StringBuilder("[移除溯源] reason=").append(reason)
+                        .append(" hp=").append(living.getHealth())
+                        .append(" max=").append(living.getMaxHealth())
+                        .append(" deathTime=").append(living.deathTime)
+                        .append(" dead=").append(living.dead)
+                        .append("\n  调用栈:");
+                StackTraceElement[] st = Thread.currentThread().getStackTrace();
+                for (int i = 0; i < Math.min(st.length, 26); i++) {
+                    String cn = st[i].getClassName();
+                    if (cn.startsWith("java.lang.Thread") || cn.startsWith("committee.nova.mods.avaritia.ward.ErasureWard")) {
+                        continue;
+                    }
+                    sb.append("\n    ").append(cn).append('.').append(st[i].getMethodName())
+                            .append(':').append(st[i].getLineNumber());
+                }
+                Const.LOGGER.warn(sb.toString());
+            }
         }
         if (reason != Entity.RemovalReason.KILLED && reason != Entity.RemovalReason.DISCARDED) {
             return false;

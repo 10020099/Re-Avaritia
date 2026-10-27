@@ -94,6 +94,7 @@ public final class InfinityWard {
         HEALTH_FULL_LOCK = flag("full_lock", true);
         IDENTITY_WARD = flag("identity", true);
         KICK_WARD = flag("kick", true);
+        SUPER_DEFENSE = flag("super_defense", true);
     }
 
     /** 开关：血量直写防护（{@code setHealth} + 血量同步槽）。 */
@@ -165,6 +166,17 @@ public final class InfinityWard {
      * <p>关服与主动退出会自动放行（见 {@link KickWard}），不需要为此关开关。</p>
      */
     public static boolean KICK_WARD = flag("kick", true);
+
+    /**
+     * 开关：<b>超级防御</b>。
+     *
+     * <p>做法是把「按实体继承链改写字节码」这类实现所需的去重集合<b>提前填满</b>，
+     * 让它的改写步骤在第一步就短路掉。改写不发生，则血量读取、tick 入口、
+     * 死亡判定都不被替换，后续各层防护（血量槽、死亡计时、移除守卫）就能正常工作。</p>
+     *
+     * <p>与其它开关一样是<b>热开关</b>：界面里改完立刻刷新，不需要重启。</p>
+     */
+    public static boolean SUPER_DEFENSE = flag("super_defense", true);
 
     public static boolean isProtected(Entity entity) {
         return entity instanceof LivingEntity living && isProtected(living);

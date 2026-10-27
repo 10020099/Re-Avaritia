@@ -72,6 +72,8 @@ public final class IdentityWard {
     private static final Method PUT_INT;
     private static final Method GET_LONG;
     private static final Method PUT_LONG;
+    /** {@code Unsafe.allocateInstance(Class)}：造探针对象，不执行构造器。 */
+    private static final Method ALLOCATE;
     /** true = klass 是 32 位；false = 64 位。 */
     private static final boolean COMPRESSED;
     /** false = 本机不支持，本类全部方法变成空操作。 */
@@ -89,6 +91,7 @@ public final class IdentityWard {
         Method pi = null;
         Method gl = null;
         Method pl = null;
+        Method alloc = null;
         boolean compressed = true;
         boolean available = false;
 
@@ -100,6 +103,7 @@ public final class IdentityWard {
                 pi = uc.getMethod("putIntVolatile", Object.class, long.class, int.class);
                 gl = uc.getMethod("getLongVolatile", Object.class, long.class);
                 pl = uc.getMethod("putLongVolatile", Object.class, long.class, long.class);
+                alloc = uc.getMethod("allocateInstance", Class.class);
 
                 // 布局探测：只有确认了 klass 宽度，写对象头才是安全的。
                 Method ofo = uc.getMethod("objectFieldOffset", Field.class);
@@ -124,6 +128,7 @@ public final class IdentityWard {
         PUT_INT = pi;
         GET_LONG = gl;
         PUT_LONG = pl;
+        ALLOCATE = alloc;
         COMPRESSED = compressed;
         AVAILABLE = available;
     }
@@ -226,6 +231,78 @@ public final class IdentityWard {
     public static void forget(UUID id) {
         SNAPSHOTS.remove(id);
         REPORTED.remove(id);
+    }
+
+    /**
+     * 强制让「同步数据」对象的运行时类回到原版 {@code SynchedEntityData}。
+     *
+     * <h3>守的是什么</h3>
+     * <p>有一类实现会把玩家的 {@code getEntityData()} 对象换成
+     * {@code SynchedEntityData} 的一个子类，并在子类里多放一个 {@code float} 累加器：</p>
+     * <pre>
+     * public &lt;T&gt; T get(EntityDataAccessor&lt;T&gt; key) {
+     *     if (key == DATA_HEALTH) {
+     *         // 注意：这里是"先写回、再返回"——读一次就把夹紧值钉进槽里
+     *         set(DATA_HEALTH, clamp(super.get(key), maxHealth - hurtOffset));
+     *     }
+     *     return super.get(key);
+     * }
+     * </pre>
+     * <p>于是「补满血」会被下一次读取重新夹掉，而且累加器只增不减，
+     * 单独修槽或者修某一张表都会被打回来。</p>
+     *
+     * <h3>判据</h3>
+     * <p>不按类名判断，只用一个不变量：<b>玩家的同步数据必须是原版那个类本身</b>，
+     * 不是它的子类。子类一旦存在，就说明有人在对象头上做了替换。</p>
+     *
+     * <h3>为什么还原类指针就够</h3>
+     * <p>累加器是子类新增的字段，原版类里没有这个字段。
+     * 类指针一旦回到原版，那段读取逻辑在类型系统里就不存在了，
+     * 累加器的值再大也没有任何代码去用它——不需要去找它的偏移、也不需要清零。</p>
+     */
+    public static void enforceVanillaSyncData(ServerPlayer player) {
+        if (!AVAILABLE || !InfinityWard.IDENTITY_WARD || player == null) {
+            return;
+        }
+        try {
+            SynchedEntityData data = player.getEntityData();
+            if (data == null) {
+                return;
+            }
+            if (data.getClass() == SynchedEntityData.class) {
+                return;                      // 正常：就是原版类
+            }
+            long target = klassOf(SynchedEntityData.class);
+            if (target < 0L) {
+                return;                      // 取不到目标类指针：不冒险
+            }
+            if (readKlass(data) == target) {
+                return;
+            }
+            writeKlass(data, target);
+            if (REPORTED_KEYS.add(player.getUUID())) {
+                Const.LOGGER.warn("身份完整性: 同步数据被换成子类（{}），已还原为原版类",
+                        data.getClass().getName());
+            }
+        } catch (Throwable ignored) {
+            // 本层失败不影响 tick
+        }
+    }
+
+    /** 已经报告过同步数据异常的玩家，避免刷屏。 */
+    private static final Set<UUID> REPORTED_KEYS = ConcurrentHashMap.newKeySet();
+
+    /** 取某个类的「干净」类指针：用 Unsafe 造一个不跑构造器的探针对象来读。 */
+    private static long klassOf(Class<?> clazz) {
+        try {
+            Object probe = ALLOCATE.invoke(UNSAFE, clazz);
+            if (probe != null) {
+                return readKlass(probe);
+            }
+        } catch (Throwable ignored) {
+            // 拿不到就放弃
+        }
+        return -1L;
     }
 
     /** 供调试命令使用：已记录的身份数量。 */

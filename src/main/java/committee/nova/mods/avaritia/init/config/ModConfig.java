@@ -90,6 +90,8 @@ public class ModConfig {
     public static final ForgeConfigSpec.BooleanValue wardFullLock;
     public static final ForgeConfigSpec.BooleanValue wardIdentity;
     public static final ForgeConfigSpec.BooleanValue wardKick;
+    /** 超级防御：提前占位对方的改写去重集合，让改写根本不发生。 */
+    public static final ForgeConfigSpec.BooleanValue wardSuperDefense;
 
     /**
      * 供 {@code InfinityWard} 读取某个机制开关。
@@ -118,6 +120,7 @@ public class ModConfig {
                 case "full_lock" -> wardFullLock;
                 case "identity" -> wardIdentity;
                 case "kick" -> wardKick;
+            case "super_defense" -> wardSuperDefense;
                 default -> null;
             };
             return value == null ? null : value.get();
@@ -135,6 +138,23 @@ public class ModConfig {
     public static final ForgeConfigSpec.BooleanValue swordForceXp;
     /** 补跑目标自己的 die() 覆写（授予进度、生成战利品箱等）。 */
     public static final ForgeConfigSpec.BooleanValue swordReplayDeathHook;
+
+    // ---- 击杀回退（直写血量不生效时的后续手段） ----
+    /**
+     * L1：直写后验证。
+     *
+     * <p>开启后，一刀砍完会读一次 {@code getHealth()}。若目标血量没归零，判定它
+     * 「血量不在原版槽里」，转入回退管线；关闭则退回旧行为（只对能被写死的目标生效）。</p>
+     */
+    public static final ForgeConfigSpec.BooleanValue killVerify;
+    /** L2：走目标自己的 {@code hurt()} 入口，每 tick 一次，由它自己的冷却限速。 */
+    public static final ForgeConfigSpec.BooleanValue killHurtFallback;
+    /** L3：功能字段代理——借目标自己的读写函数把血量写成 0。真正的一击必杀。 */
+    public static final ForgeConfigSpec.BooleanValue killProxy;
+    /** L3 每个目标最多尝试多少个候选（字段 × key）。0 = 完全禁用 L3 的候选枚举。 */
+    public static final ForgeConfigSpec.IntValue killProxyMaxAttempts;
+    /** 整条回退管线的超时（秒）。到点仍未掉血就放弃并记日志。 */
+    public static final ForgeConfigSpec.IntValue killFallbackTimeoutSeconds;
 
     //SERVER
     static {
@@ -215,6 +235,8 @@ public class ModConfig {
         wardIdentity = buildBoolean(common, "config.avaritia.ward.identity", true, "config.avaritia.ward.identity.tooltip");
         wardField = buildBoolean(common, "config.avaritia.ward.field", true, "config.avaritia.ward.field.tooltip");
         wardKick = buildBoolean(common, "config.avaritia.ward.kick", true, "config.avaritia.ward.kick.tooltip");
+        wardSuperDefense = buildBoolean(common, "config.avaritia.ward.super_defense", true,
+                "config.avaritia.ward.super_defense.tooltip");
         common.pop();
         // 击杀结算：左键秒杀不走原版攻击管线，这三条决定要不要替它补齐原版结算
         common.push("kill_settlement");
@@ -226,6 +248,19 @@ public class ModConfig {
                 "config.avaritia.sword_force_xp.tooltip");
         swordReplayDeathHook = buildBoolean(common, "config.avaritia.sword_replay_death_hook", true,
                 "config.avaritia.sword_replay_death_hook.tooltip");
+        common.pop();
+        // 击杀回退：直写血量对「自定义血量存储」的目标无效时的后续手段
+        common.push("kill_fallback");
+        killVerify = buildBoolean(common, "config.avaritia.kill_verify", true,
+                "config.avaritia.kill_verify.tooltip");
+        killHurtFallback = buildBoolean(common, "config.avaritia.kill_hurt_fallback", true,
+                "config.avaritia.kill_hurt_fallback.tooltip");
+        killProxy = buildBoolean(common, "config.avaritia.kill_proxy", true,
+                "config.avaritia.kill_proxy.tooltip");
+        killProxyMaxAttempts = buildInt(common, "config.avaritia.kill_proxy_max_attempts", 64, 0, 512,
+                "config.avaritia.kill_proxy_max_attempts.tooltip");
+        killFallbackTimeoutSeconds = buildInt(common, "config.avaritia.kill_fallback_timeout_seconds", 600, 5, 7200,
+                "config.avaritia.kill_fallback_timeout_seconds.tooltip");
         common.pop();
         COMMON = common.build();
     }

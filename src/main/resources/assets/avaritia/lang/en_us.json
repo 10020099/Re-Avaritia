@@ -762,5 +762,19 @@
   "config.avaritia.ward.field": "Field Guard",
   "config.avaritia.ward.field.tooltip": "Lock-health cadence detection, item cooldown clearing, and attribute restoration.",
   "config.avaritia.ward.kick": "Anti Kick",
-  "config.avaritia.ward.kick.tooltip": "Blocks disconnect / PlayerList.remove / raw disconnect packets. Server shutdown and voluntary logout always pass through."
+  "config.avaritia.ward.kick.tooltip": "Blocks disconnect / PlayerList.remove / raw disconnect packets. Server shutdown and voluntary logout always pass through.",
+  "config.avaritia.ward.super_defense": "Super Defense",
+  "config.avaritia.ward.super_defense.tooltip": "Cuts it off at the source: pre-fills the dedup sets used by bytecode rewriting implementations, so their rewrite step short-circuits. No rewrite means health reads, tick entry and death checks all stay vanilla, so no damage or death logic can take effect. Enabled by default; takes effect immediately.",
+  "config.avaritia.kill_verify": "Kill Fallback: Verify Direct Write",
+  "config.avaritia.kill_verify.tooltip": "After a swing, reads the target real health once. If it is still positive, the target does not keep health in the vanilla slot and the fallback pipeline takes over. Disable to restore the old behaviour (only targets whose health can be written directly are affected).",
+  "config.avaritia.kill_hurt_fallback": "Kill Fallback: Damage Entry",
+  "config.avaritia.kill_hurt_fallback.tooltip": "Calls the target own hurt() entry once per tick with maximum damage, letting its own cooldown and caps act as the rate limit. This is the ceiling of the generic path: slow, but always progresses.",
+  "config.avaritia.kill_proxy": "Kill Fallback: Functional Field Proxy",
+  "config.avaritia.kill_proxy.tooltip": "Finds the functional field the target uses to read and write its own health, and drives it to zero through that field. No mod names involved: the only criteria are \"instance field, non-JDK interface, single abstract method, Object[] parameter\". This is the true one-shot kill.",
+  "config.avaritia.kill_proxy_max_attempts": "Functional Field Proxy: Attempt Cap",
+  "config.avaritia.kill_proxy_max_attempts.tooltip": "Maximum candidate (field x key) combinations tried per target. 0 disables enumeration. Every invocation is verified against the real health; no change means move on to the next candidate.",
+  "config.avaritia.kill_fallback_timeout_seconds": "Kill Fallback: Timeout (seconds)",
+  "config.avaritia.kill_fallback_timeout_seconds.tooltip": "Time limit for the whole fallback pipeline. On expiry the target is dropped and a log line records that it does not accept the vanilla damage pipeline.",
+  "config.avaritia.category.ward_switch": "Infinite Set Ward · Switches",
+  "config.avaritia.category.kill_fallback": "Infinity Sword · Kill Fallback"
 }

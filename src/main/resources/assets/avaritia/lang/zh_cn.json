@@ -762,5 +762,19 @@
   "config.avaritia.ward.field": "领域防护",
   "config.avaritia.ward.field.tooltip": "锁血节奏识别、清除物品冷却、恢复被改写的属性。",
   "config.avaritia.ward.kick": "防踢",
-  "config.avaritia.ward.kick.tooltip": "拦截 disconnect / PlayerList.remove / 裸发断开包。关服与主动退出会自动放行。"
+  "config.avaritia.ward.kick.tooltip": "拦截 disconnect / PlayerList.remove / 裸发断开包。关服与主动退出会自动放行。",
+  "config.avaritia.ward.super_defense": "超级防御",
+  "config.avaritia.ward.super_defense.tooltip": "从源头掐断：把「按实体继承链改写字节码」这类实现所需的去重集合提前填满，使其改写步骤直接短路。改写不发生，血量读取、tick 入口、死亡判定全部保持原版，任何掉血与死亡逻辑都无法生效。默认开启，改完立即生效。",
+  "config.avaritia.kill_verify": "击杀回退：直写验证",
+  "config.avaritia.kill_verify.tooltip": "一刀砍完后读一次目标真实血量。仍是正数就判定「它的血量不在原版槽里」，转入回退管线。关掉则退回旧行为：只对能被直接写死的目标生效，其余毫无反应。",
+  "config.avaritia.kill_hurt_fallback": "击杀回退：伤害入口",
+  "config.avaritia.kill_hurt_fallback.tooltip": "每 tick 调一次目标自己的 hurt() 入口，单次伤害给满，由它自己的冷却与上限当限速。这是通用路径的天花板，慢但一定能推进。",
+  "config.avaritia.kill_proxy": "击杀回退：功能字段代理",
+  "config.avaritia.kill_proxy.tooltip": "找到目标自己用来读写血量的函数式字段，借它的手把血量写成 0。零模组名，只认「实例字段 + 非 JDK 接口 + 单抽象方法 + Object[] 形参」这个形状。这是真正的一击必杀。",
+  "config.avaritia.kill_proxy_max_attempts": "功能字段代理：候选上限",
+  "config.avaritia.kill_proxy_max_attempts.tooltip": "每个目标最多尝试多少个候选（字段 × key）组合。0 = 完全枚举。每次调用后都会验证真实血量，无变化即换下一个候选。",
+  "config.avaritia.kill_fallback_timeout_seconds": "击杀回退：超时（秒）",
+  "config.avaritia.kill_fallback_timeout_seconds.tooltip": "整条回退管线的时限。到点仍未掉血就放弃，并在日志里记一条「目标不吃原版伤害管线」，方便排查。",
+  "config.avaritia.category.ward_switch": "无尽套防护 · 机制开关",
+  "config.avaritia.category.kill_fallback": "寰宇剑 · 击杀回退"
 }

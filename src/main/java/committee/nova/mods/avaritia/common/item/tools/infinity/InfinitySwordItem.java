@@ -10,6 +10,7 @@ import committee.nova.mods.avaritia.init.config.ModConfig;
 import committee.nova.mods.avaritia.init.registry.*;
 import committee.nova.mods.avaritia.util.ToolUtils;
 import committee.nova.mods.avaritia.ward.InfinityStrike;
+import committee.nova.mods.avaritia.ward.KillFallback;
 import committee.nova.mods.avaritia.ward.KillSettlement;
 import committee.nova.mods.avaritia.ward.WardGuard;
 import net.minecraft.advancements.CriteriaTriggers;
@@ -103,11 +104,23 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             }
 
             if (endlessDamage) {
-                if (victim.isDeadOrDying()) {
+                // ★ L1 验证：直写之后，目标的「真实血量」归零了吗？
+                //
+                // 不能只信 isDeadOrDying()。它是 `getHealth() <= 0 || dead`，
+                // 而一个把 setHealth 覆写成空实现、把 getHealth 指向自己私有存储的目标，
+                // getHealth() 永远是满的 → isDeadOrDying() 恒 false → 下面整个分支被跳过。
+                // 表现就是「砍上去毫无反应，也砍不死」，而且不会有任何报错。
+                boolean dead = victim.getHealth() <= 0.0F || victim.isDeadOrDying();
+                if (dead) {
                     // A 类五道手段：上限归零 + 当前归零 + 清吸收 + 清保命效果 + 治疗抑制。
                     // 顺序在 InfinityStrike 里定死了，不要在这里拆开调用。
                     InfinityStrike.execute(victim);
                     this.die(victim, damageSource);//修正设置死亡
+                } else if (ModConfig.killVerify.get()) {
+                    // 直写对这个目标无效 → 登记回退管线。
+                    // L2（走它自己的 hurt 入口）与 L3（借它自己的读写函数把血写成 0）
+                    // 在接下来的 tick 里接手，具体策略见 KillFallback。
+                    KillFallback.begin(victim, damageSource, this::die);
                 }
             }
             return true;
