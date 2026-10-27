@@ -765,6 +765,8 @@
   "config.avaritia.ward.kick.tooltip": "拦截 disconnect / PlayerList.remove / 裸发断开包。关服与主动退出会自动放行。",
   "config.avaritia.ward.super_defense": "超级防御",
   "config.avaritia.ward.super_defense.tooltip": "从源头掐断：把「按实体继承链改写字节码」这类实现所需的去重集合提前填满，使其改写步骤直接短路。改写不发生，血量读取、tick 入口、死亡判定全部保持原版，任何掉血与死亡逻辑都无法生效。默认开启，改完立即生效。",
+  "config.avaritia.kill_super_attack": "超级攻击",
+  "config.avaritia.kill_super_attack.tooltip": "一次命中把血量彻底打空：这类实现为了「同一次攻击不重复结算」必然有一个配额闸门，闸门归零时配额也会清零。于是「归零闸门 + 写入血量」循环就能在同一 tick 内把血量推到底，绕过它的单次伤害上限、命中冷却与减伤。全程只用公开方法，探测失败自动回落原流程。默认开启，改完立即生效。",
   "config.avaritia.kill_verify": "击杀回退：直写验证",
   "config.avaritia.kill_verify.tooltip": "一刀砍完后读一次目标真实血量。仍是正数就判定「它的血量不在原版槽里」，转入回退管线。关掉则退回旧行为：只对能被直接写死的目标生效，其余毫无反应。",
   "config.avaritia.kill_hurt_fallback": "击杀回退：伤害入口",

@@ -86,6 +86,26 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         if (!level.isClientSide && level instanceof ServerLevel serverLevel && victim != null) {
             var damageSource = player.damageSources().source(ModDamageTypes.INFINITY, victim, player);
             ToolUtils.sweepAttack(serverLevel, player, victim);//横扫
+
+            // ★ 超级攻击：一次命中把血量彻底打空。
+            //
+            // 有一类实现对单次伤害设了硬上限并被命中冷却锁住，直接写 setHealth 只会
+            // 掉一点点。但对它来说「配额闸门」是必需的——闸门归零时配额也会清零，
+            // 于是「归零 + 写入」循环就能在同一 tick 内把血量推到底。
+            //
+            // 全程只用公开方法，不读私有字段、不改字节码、不认任何类名。
+            // 关掉开关则整段不执行，攻击完全回到原来的流程。
+            boolean drained = false;
+            if (ModConfig.killSuperAttack.get()) {
+                try {
+                    drained = committee.nova.mods.avaritia.ward.SuperAttack.execute(victim);
+                } catch (Throwable t) {
+                    Const.LOGGER.warn("超级攻击: {} 执行异常 —— {}: {}",
+                            victim.getName().getString(),
+                            t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+                }
+            }
+
             if (victim instanceof EnderDragon dragon) {
                 dragon.hurt(dragon.head, damageSource, endlessDamage ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
             } else if (victim instanceof Player pvp) {
@@ -110,7 +130,12 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                 // 而一个把 setHealth 覆写成空实现、把 getHealth 指向自己私有存储的目标，
                 // getHealth() 永远是满的 → isDeadOrDying() 恒 false → 下面整个分支被跳过。
                 // 表现就是「砍上去毫无反应，也砍不死」，而且不会有任何报错。
-                boolean dead = victim.getHealth() <= 0.0F || victim.isDeadOrDying();
+                //
+                // 超级攻击已经把血量推到底的情况下，getHealth() 一定是 0，
+                // 这里两个判据都会成立，不需要额外分支。
+                boolean dead = drained
+                        || victim.getHealth() <= 0.0F
+                        || victim.isDeadOrDying();
                 if (dead) {
                     // A 类五道手段：上限归零 + 当前归零 + 清吸收 + 清保命效果 + 治疗抑制。
                     // 顺序在 InfinityStrike 里定死了，不要在这里拆开调用。

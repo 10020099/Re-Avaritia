@@ -302,6 +302,11 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.kill_verify.tooltip"),
                 ModConfig.killVerify::set, ModConfig.killVerify);
 
+        // 超级攻击：探测血量真实存储位置，直接写存储，绕过目标自己的伤害压缩规则。
+        addBooleanEntry("kill_super_attack", ModConfig.killSuperAttack,
+                Component.translatable("config.avaritia.kill_super_attack.tooltip"),
+                ModConfig.killSuperAttack::set, ModConfig.killSuperAttack);
+
         addBooleanEntry("kill_hurt_fallback", ModConfig.killHurtFallback,
                 Component.translatable("config.avaritia.kill_hurt_fallback.tooltip"),
                 ModConfig.killHurtFallback::set, ModConfig.killHurtFallback);
@@ -391,6 +396,7 @@ public class AvaritiaConfigScreen extends Screen {
 
         // 击杀回退
         ModConfig.killVerify.set(ModConfig.killVerify.getDefault());
+        ModConfig.killSuperAttack.set(ModConfig.killSuperAttack.getDefault());
         ModConfig.killHurtFallback.set(ModConfig.killHurtFallback.getDefault());
         ModConfig.killProxy.set(ModConfig.killProxy.getDefault());
         ModConfig.killProxyMaxAttempts.set(ModConfig.killProxyMaxAttempts.getDefault());

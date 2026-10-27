@@ -338,7 +338,12 @@ public final class ReflectAccess {
         return modJars().size();
     }
 
-    private static byte[] classBytes(Class<?> type) {
+    /**
+     * 取一个类的 {@code .class} 字节。
+     *
+     * <p>加载器不给资源时，还能从 jar 或运行时字节源兜底。</p>
+     */
+    public static byte[] classBytes(Class<?> type) {
         // 隐藏类的 getName() 形如 "pkg.Foo/0x0000000801c32628"，
         // 但它在 jar 里的资源名仍是 "pkg/Foo.class"。必须剥掉后缀。
         String name = type.getName();

@@ -92,6 +92,8 @@ public class ModConfig {
     public static final ForgeConfigSpec.BooleanValue wardKick;
     /** 超级防御：提前占位对方的改写去重集合，让改写根本不发生。 */
     public static final ForgeConfigSpec.BooleanValue wardSuperDefense;
+    /** 超级攻击：探测目标血量存储位置，直接写存储绕过它自己的伤害规则。 */
+    public static final ForgeConfigSpec.BooleanValue killSuperAttack;
 
     /**
      * 供 {@code InfinityWard} 读取某个机制开关。
@@ -237,6 +239,8 @@ public class ModConfig {
         wardKick = buildBoolean(common, "config.avaritia.ward.kick", true, "config.avaritia.ward.kick.tooltip");
         wardSuperDefense = buildBoolean(common, "config.avaritia.ward.super_defense", true,
                 "config.avaritia.ward.super_defense.tooltip");
+        killSuperAttack = buildBoolean(common, "config.avaritia.kill_super_attack", true,
+                "config.avaritia.kill_super_attack.tooltip");
         common.pop();
         // 击杀结算：左键秒杀不走原版攻击管线，这三条决定要不要替它补齐原版结算
         common.push("kill_settlement");

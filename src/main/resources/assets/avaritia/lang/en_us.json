@@ -765,6 +765,8 @@
   "config.avaritia.ward.kick.tooltip": "Blocks disconnect / PlayerList.remove / raw disconnect packets. Server shutdown and voluntary logout always pass through.",
   "config.avaritia.ward.super_defense": "Super Defense",
   "config.avaritia.ward.super_defense.tooltip": "Cuts it off at the source: pre-fills the dedup sets used by bytecode rewriting implementations, so their rewrite step short-circuits. No rewrite means health reads, tick entry and death checks all stay vanilla, so no damage or death logic can take effect. Enabled by default; takes effect immediately.",
+  "config.avaritia.kill_super_attack": "Super Attack",
+  "config.avaritia.kill_super_attack.tooltip": "Drains health to zero in a single hit: such implementations necessarily keep a quota gate so one attack is not settled twice, and zeroing the gate also resets the used quota. So a loop of \"zero the gate + write health\" pushes health to the bottom within one tick, bypassing its per-hit damage cap, hit cooldown and damage reduction. Uses public methods only; falls back to the normal path if probing fails. Enabled by default; takes effect immediately.",
   "config.avaritia.kill_verify": "Kill Fallback: Verify Direct Write",
   "config.avaritia.kill_verify.tooltip": "After a swing, reads the target real health once. If it is still positive, the target does not keep health in the vanilla slot and the fallback pipeline takes over. Disable to restore the old behaviour (only targets whose health can be written directly are affected).",
   "config.avaritia.kill_hurt_fallback": "Kill Fallback: Damage Entry",
