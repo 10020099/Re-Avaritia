@@ -312,15 +312,65 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             if (level instanceof ServerLevel serverlevel) {
                 // 归属 + 掉落 + 经验，全部由我们自己发。
                 // createWitherRose 保持原样（它跟战利品无关，是凋灵特有效果）。
-                KillSettlement.settle(serverlevel, victim, victim.getKillCredit(), pDamageSource);
+                LivingEntity credit = resolveKillCredit(victim, pDamageSource);
+                KillSettlement.settle(serverlevel, victim, credit, pDamageSource);
                 victim.gameEvent(GameEvent.ENTITY_DIE);
-                this.createWitherRose(victim, victim.getKillCredit());
+                this.createWitherRose(victim, credit);
 
                 victim.level().broadcastEntityEvent(victim, (byte) 3);
             }
 
             victim.setPose(Pose.DYING);
         }
+    }
+
+    /**
+     * 解析这次击杀该记在谁头上。
+     *
+     * <h3>为什么不能直接用 {@code victim.getKillCredit()}</h3>
+     * <p>{@code getKillCredit()} 读的是实体自己记的
+     * {@code lastHurtByMob} / {@code lastHurtByPlayer} 两个字段。
+     * 而这两个字段<b>只在本类的 {@link #hurt} 里写</b>——也就意味着
+     * 必须真的走过一次伤害流程才会有值。</p>
+     *
+     * <p>问题是秒杀路径不满足这个前提：</p>
+     * <pre>
+     * SuperAttack.execute(victim);   // 血先归零
+     * → hurt(victim, ...)            // 第一行 isDeadOrDying() 已为 true，直接 return
+     *                                 // → 归属字段一次都没写
+     * → getKillCredit() == null
+     * → KillSettlement.credit() 第一行 player == null 就退出
+     * → CriteriaTriggers.PLAYER_KILLED_ENTITY 从不派发
+     * → 目标模组挂在 player_killed_entity 上的进度全部拿不到
+     * </pre>
+     *
+     * <h3>兜底判据为什么可靠</h3>
+     * <p>伤害源是我们自己构造的：{@code DamageSources.source(INFINITY, victim, player)}。
+     * 原版参数位置是 {@code (key, directEntity, causingEntity)}，
+     * 而 {@code DamageSource} 的构造函数里</p>
+     * <pre>
+     * this.f_268569_ = p_270459_;   // 第 3 参（causingEntity）→ getEntity()
+     * this.f_268595_ = p_270796_;   // 第 2 参（directEntity） → getDirectEntity()
+     * </pre>
+     * <p>所以 {@code getEntity()} 拿到的就是挥剑的玩家本人。</p>
+     *
+     * <h3>优先级</h3>
+     * <ol>
+     *   <li>实体自己记的归属（走完整伤害流程时最准确，会带上抢夺附魔等信息）；</li>
+     *   <li>伤害源里的 {@code causingEntity}（秒杀路径的兜底，通常就是玩家）；</li>
+     *   <li>都没有 → {@code null}，交回原逻辑，不编造击杀者。</li>
+     * </ol>
+     */
+    private static @Nullable LivingEntity resolveKillCredit(LivingEntity victim, DamageSource source) {
+        LivingEntity credit = victim.getKillCredit();
+        if (credit != null) {
+            return credit;
+        }
+        if (source != null && source.getEntity() instanceof LivingEntity causing) {
+            // 别把自己记成击杀自己
+            return causing == victim ? null : causing;
+        }
+        return null;
     }
 
     protected void createWitherRose(LivingEntity victim, @Nullable LivingEntity pEntitySource) {
