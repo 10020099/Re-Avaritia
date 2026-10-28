@@ -1,6 +1,7 @@
 package committee.nova.mods.avaritia.ward;
 
 import committee.nova.mods.avaritia.Const;
+import committee.nova.mods.avaritia.ward.ReflectAccess;
 import net.minecraft.world.entity.LivingEntity;
 
 import java.lang.reflect.Method;
@@ -110,12 +111,79 @@ public final class SuperAttack {
         // 全部候选都不行：退回「不放闸门、只连续写」的朴素做法
         drainWith(victim, null);
         float now = victim.getHealth();
-        boolean done = Float.isFinite(now) && now <= 0.0F;
-        if (done) {
+        if (Float.isFinite(now) && now <= 0.0F) {
             Const.LOGGER.debug("超级攻击: {} 血量已清零（{} → 0，无闸门）",
                     victim.getName().getString(), String.valueOf(start));
+            return true;
         }
-        return done;
+
+        // ★ 最后一条路：血量可能根本不在原版槽里。
+        //
+        // 有一类实现把「当前血量」搬进自己的私有数值字段，
+        // 然后覆写 getHealth() 用「上限 - 累加器」算出来：
+        //     getHealth() = maxHealth - totalDamageTaken
+        //     setHealth(v)  → 写槽，但 getHealth() 不读槽
+        // 于是上面所有「写 0 再读回」的做法全部无效——读回来永远是满血。
+        //
+        // 判据纯靠行为，不认类名也不认字段名：
+        //     假设 health = max - F
+        //     那么 F += health 之后，health 必然变成 0。
+        // 对任何形态的「血在别处」都成立（减去型、直接型都能覆盖，
+        // 因为遍历时会先试「直接写成 0」再试「累加」）。
+        return drainByNumericField(victim);
+    }
+
+    /**
+     * 按「行为判据」找出目标真正存血的私有数值字段，并把它修正到血量归零。
+     *
+     * <p>不读字段名、不读类名。对每个候选字段做两次修改并观察
+     * {@code getHealth()} 的响应：先试直接把字段写成 0（字段就是血量本身），
+     * 再试把字段累加当前血量（血量 = 上限 − 累加器）。两次都没反应就写回原值。</p>
+     *
+     * <p>只处理「{@code setHealth} 无效但 {@code getHealth} 有值」的目标，
+     * 普通生物在第一轮就成功了，永远走不到这里。</p>
+     *
+     * @return true 表示血量已被归零
+     */
+    private static boolean drainByNumericField(LivingEntity victim) {
+        if (!ReflectAccess.supportsNumericFields()) {
+            return false;
+        }
+        List<ReflectAccess.NumericField> fields = ReflectAccess.numericFieldsOf(victim.getClass());
+        if (fields.isEmpty()) {
+            return false;
+        }
+        for (ReflectAccess.NumericField field : fields) {
+            float before = victim.getHealth();
+            if (!Float.isFinite(before) || before <= 0.0F) {
+                return before <= 0.0F;
+            }
+            double original = field.get(victim);
+            if (Double.isNaN(original)) {
+                continue;
+            }
+
+            // ① 直接写 0：适用于「字段就是血量本身」
+            if (field.set(victim, 0.0D)) {
+                float after = victim.getHealth();
+                if (Float.isFinite(after) && after <= 0.0F) {
+                    return true;
+                }
+                // 没反应 → 还原
+                field.set(victim, original);
+            }
+
+            // ② 累加当前血量：适用于「血量 = 上限 − 累加器」
+            if (field.set(victim, original + before)) {
+                float after = victim.getHealth();
+                if (Float.isFinite(after) && after <= 0.0F) {
+                    return true;
+                }
+                // 没反应 → 还原
+                field.set(victim, original);
+            }
+        }
+        return false;
     }
 
     /**

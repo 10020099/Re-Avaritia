@@ -121,6 +121,19 @@ public final class InfinityStrike {
         // A5：先登记抑制，防止后面任何一步触发的外来补血
         suppressHealing(victim);
 
+        // ★ 血量已经归零时，不要再碰最大上限。
+        //
+        // 压上限是有代价的：有一类实现会把「累计受伤」这类累加器
+        // 在反序列化时按 `clamp(value, 0, getMaxHealth())` 夹一遍。
+        // 上限被压成 0 之后，存档里那个大数会被夹回 0 ——
+        // 表现就是「死亡状态被保存、下次加载时血量回满、人卡在原地不消失」。
+        // 既然当前血量已经是 0，归零的目的已经达到，压上限只会引入这个副作用。
+        float current = victim.getHealth();
+        if (Float.isFinite(current) && current <= 0.0F) {
+            finish(victim);
+            return true;
+        }
+
         // A1：最大血量归零。
         // 必须是 baseValue —— getMaxHealth() 在 1.20.1 是 public final，没有 setMaxHealth。
         AttributeInstance maxHealth = victim.getAttribute(Attributes.MAX_HEALTH);
@@ -131,11 +144,16 @@ public final class InfinityStrike {
         // 当前血量归零。此时上限已是 0，setHealth 的 clamp 不会把它夹回去。
         victim.setHealth(0.0F);
 
+        finish(victim);
+        return true;
+    }
+
+    /** 归零之后的收尾：清吸收、清无敌帧。不涉及最大上限。 */
+    private static void finish(LivingEntity victim) {
         // 顺手清一次吸收与效果：防止在 setBaseValue → setHealth 之间
         // 有别的 tick 逻辑把血补回来
         victim.setAbsorptionAmount(0.0F);
         victim.invulnerableTime = 0;
-        return true;
     }
 
     // ------------------------------------------------------------ A5 治疗抑制
