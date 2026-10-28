@@ -109,9 +109,39 @@ public final class ReflectAccess {
     private static final java.lang.reflect.Method UNSAFE_PUT_OBJECT;
     private static final java.lang.reflect.Method UNSAFE_OBJECT_FIELD_OFFSET;
 
+    /** 实例原始类型字段的直接访问：{@code getFloat/putFloat} 等，用于读写「搬进私有字段的血量」。 */
+    private static final java.lang.reflect.Method UNSAFE_GET_FLOAT;
+    private static final java.lang.reflect.Method UNSAFE_PUT_FLOAT;
+    private static final java.lang.reflect.Method UNSAFE_GET_INT;
+    private static final java.lang.reflect.Method UNSAFE_PUT_INT;
+    private static final java.lang.reflect.Method UNSAFE_GET_DOUBLE;
+    private static final java.lang.reflect.Method UNSAFE_PUT_DOUBLE;
+    private static final java.lang.reflect.Method UNSAFE_GET_LONG;
+    private static final java.lang.reflect.Method UNSAFE_PUT_LONG;
+
+    /** {@code Unsafe.staticFieldBase} / {@code staticFieldOffset}：读静态字段但不触发初始化。 */
+    private static final java.lang.reflect.Method UNSAFE_STATIC_FIELD_BASE;
+    private static final java.lang.reflect.Method UNSAFE_STATIC_FIELD_OFFSET;
+
+    /**
+     * 「这个静态字段现在读不出来」的哨兵。
+     *
+     * <p>必须和 {@code null} 区分开：{@code null} 是合法值（字段还没赋值），
+     * 哨兵表示「根本读不到」（没有 Unsafe、字段不是静态、反射缓存被污染等）。</p>
+     */
+    public static final Object NOT_READABLE = new Object();
+
+    /** 取一个静态方法；不存在返回 {@code null}（不同 JDK 的 Unsafe 方法集略有差异）。 */
+    private static java.lang.reflect.Method methodOrNull(Class<?> owner, String name, Class<?>... params) {
+        try {
+            return owner.getMethod(name, params);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     /** {@code Class.reflectionData} 的偏移；-1 表示不可用。 */
     private static final long CD_REFLECTION_DATA_OFFSET;
-
     /** {@code ReflectionData} 里各个数组字段的偏移。 */
     private static final long[] RD_ARRAY_OFFSETS;
 
@@ -120,6 +150,16 @@ public final class ReflectAccess {
         java.lang.reflect.Method getObj = null;
         java.lang.reflect.Method putObj = null;
         java.lang.reflect.Method ofo = null;
+        java.lang.reflect.Method sfb = null;
+        java.lang.reflect.Method sfo = null;
+        java.lang.reflect.Method getF = null;
+        java.lang.reflect.Method putF = null;
+        java.lang.reflect.Method getI = null;
+        java.lang.reflect.Method putI = null;
+        java.lang.reflect.Method getD = null;
+        java.lang.reflect.Method putD = null;
+        java.lang.reflect.Method getL = null;
+        java.lang.reflect.Method putL = null;
         long cdOffset = -1L;
         long[] rdOffsets = new long[0];
         try {
@@ -144,6 +184,31 @@ public final class ReflectAccess {
                 getObj = uc.getMethod("getObject", Object.class, long.class);
                 putObj = uc.getMethod("putObject", Object.class, long.class, Object.class);
                 ofo = uc.getMethod("objectFieldOffset", java.lang.reflect.Field.class);
+                // 静态字段的基址/偏移：这两条是「读静态字段但不触发 <clinit>」的唯一途径。
+                // JDK 17 的 sun.misc.Unsafe 仍然保留，只是标了废弃。
+                try {
+                    sfb = uc.getMethod("staticFieldBase", java.lang.reflect.Field.class);
+                } catch (Throwable ignored) {
+                    // 该 JDK 没有：安全读停用，退化为「读不到」
+                }
+                try {
+                    sfo = uc.getMethod("staticFieldOffset", java.lang.reflect.Field.class);
+                } catch (Throwable ignored) {
+                    // 同上
+                }
+                // 实例原始类型字段的直读直写。
+                // 用途：有些实现把「血量」从原版槽搬进自己的私有 float 字段，
+                // 于是 setHealth 写了槽、getHealth 却不读槽。
+                // 这条路让我们能按「行为判据」找到并修正那个字段，
+                // 不需要认识任何类名或方法名。
+                getF = methodOrNull(uc, "getFloat", Object.class, long.class);
+                putF = methodOrNull(uc, "putFloat", Object.class, long.class, float.class);
+                getI = methodOrNull(uc, "getInt", Object.class, long.class);
+                putI = methodOrNull(uc, "putInt", Object.class, long.class, int.class);
+                getD = methodOrNull(uc, "getDouble", Object.class, long.class);
+                putD = methodOrNull(uc, "putDouble", Object.class, long.class, double.class);
+                getL = methodOrNull(uc, "getLong", Object.class, long.class);
+                putL = methodOrNull(uc, "putLong", Object.class, long.class, long.class);
 
                 // Class.reflectionData
                 java.lang.reflect.Field rd = Class.class.getDeclaredField("reflectionData");
@@ -191,12 +256,36 @@ public final class ReflectAccess {
         UNSAFE_GET_OBJECT = getObj;
         UNSAFE_PUT_OBJECT = putObj;
         UNSAFE_OBJECT_FIELD_OFFSET = ofo;
+        UNSAFE_STATIC_FIELD_BASE = sfb;
+        UNSAFE_STATIC_FIELD_OFFSET = sfo;
+        UNSAFE_GET_FLOAT = getF;
+        UNSAFE_PUT_FLOAT = putF;
+        UNSAFE_GET_INT = getI;
+        UNSAFE_PUT_INT = putI;
+        UNSAFE_GET_DOUBLE = getD;
+        UNSAFE_PUT_DOUBLE = putD;
+        UNSAFE_GET_LONG = getL;
+        UNSAFE_PUT_LONG = putL;
         CD_REFLECTION_DATA_OFFSET = cdOffset;
         RD_ARRAY_OFFSETS = rdOffsets;
     }
 
-    /** 一个字段的最小描述：名字 + 类型描述符。 */
-    public record FieldInfo(String name, String descriptor) {
+    /**
+     * 一个字段的最小描述：名字 + 类型描述符 + <b>泛型签名</b>。
+     *
+     * <p>{@code signature} 是 class 文件里 {@code Signature} 属性的原文，
+     * 只有该字段带泛型时才有值（否则为 {@code null}）。</p>
+     *
+     * <p><b>它为什么重要</b>：类型擦除之后，运行时拿到的 {@code Set} 看不出元素类型。
+     * 一个空的 {@code Set<AEKey>} 和一个空的 {@code Set<Class>} 在反射层面完全一样。
+     * 但 {@code Signature} 属性里写着真实泛型参数，两者可区分。
+     * 只对「签名明确是 Class」的集合动手，才不会把 {@code Class} 塞进
+     * {@code Set<AEKey>} 那种地方去。</p>
+     */
+    public record FieldInfo(String name, String descriptor, String signature) {
+        public FieldInfo(String name, String descriptor) {
+            this(name, descriptor, null);
+        }
     }
 
     // ------------------------------------------------------------------ 字段清单
@@ -249,15 +338,26 @@ public final class ReflectAccess {
                 int nameIdx = in.readUnsignedShort();
                 int descIdx = in.readUnsignedShort();
                 int attrCount = in.readUnsignedShort();
+                String signature = null;
                 for (int a = 0; a < attrCount; a++) {
-                    in.readUnsignedShort();                   // attribute_name_index
+                    int attrNameIdx = in.readUnsignedShort();
                     int len = in.readInt();
-                    skipFully(in, len);
+                    // 「Signature」属性里就是泛型签名：u2 signature_index
+                    // 这是唯一能区分 Set<Class> 与 Set<AEKey> 的信息。
+                    if (len == 2 && attrNameIdx < cpCount
+                            && "Signature".equals(utf8[attrNameIdx])) {
+                        int sigIdx = in.readUnsignedShort();
+                        if (sigIdx < cpCount && utf8[sigIdx] != null) {
+                            signature = utf8[sigIdx];
+                        }
+                    } else {
+                        skipFully(in, len);
+                    }
                 }
                 String name = nameIdx < cpCount ? utf8[nameIdx] : null;
                 String desc = descIdx < cpCount ? utf8[descIdx] : null;
                 if (name != null && desc != null) {
-                    out.add(new FieldInfo(name, desc));
+                    out.add(new FieldInfo(name, desc, signature));
                 }
             }
         } catch (Throwable ignored) {
@@ -725,5 +825,230 @@ public final class ReflectAccess {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    // ------------------------------------------------------------------ 静态字段安全读
+
+    /**
+     * 读一个<b>静态</b>引用字段的值，<b>绝不触发该类的 {@code <clinit>}</b>。
+     *
+     * <h3>为什么不能用常规手段</h3>
+     * <p>下面三种写法都会<b>强制初始化</b>声明该字段的类：</p>
+     * <ul>
+     *   <li>{@code Field.get(null)}</li>
+     *   <li>{@code MethodHandle}（{@code findStaticGetter}）返回的读取器被 {@code invoke}</li>
+     *   <li>直接写 {@code Foo.BAR}（编译期就会插入初始化检查）</li>
+     * </ul>
+     * <p>而这在模组环境里是致命的：任何一个类的静态初始化块都可能做任意事情——
+     * 申请显存、调 OpenGL、开网络、加载 native 库。一旦在错误的线程上被我们
+     * 顺手触发，后果是<b>JVM 当场 abort</b>，连异常都抓不到。</p>
+     *
+     * <h3>怎么绕开</h3>
+     * <p>{@code Unsafe.staticFieldBase} + {@code staticFieldOffset} 拿到字段的
+     * 存储位置，再直接 {@code getObject} 读内存。这条路<b>不走类初始化协议</b>，
+     * JVM 不会插入 {@code <clinit>} 检查。</p>
+     *
+     * <p>副作用：类还没初始化时读到的是 {@code null}（静态字段的默认值）。
+     * 这不是错误，只是「现在还没有」——调用方可以稍后再读一次。</p>
+     *
+     * @return 字段值（可能为 {@code null}）；完全读不到时返回 {@link #NOT_READABLE}
+     */
+    public static Object readStaticQuietly(java.lang.reflect.Field field) {
+        if (field == null) {
+            return NOT_READABLE;
+        }
+        try {
+            if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                return NOT_READABLE;
+            }
+            // 原始类型不可能是我们要找的表，直接放弃（也避免 getObject 类型不符）
+            Class<?> ft = field.getType();
+            if (ft.isPrimitive()) {
+                return NOT_READABLE;
+            }
+        } catch (Throwable ignored) {
+            return NOT_READABLE;
+        }
+        if (UNSAFE == null || UNSAFE_STATIC_FIELD_BASE == null
+                || UNSAFE_STATIC_FIELD_OFFSET == null || UNSAFE_GET_OBJECT == null) {
+            return NOT_READABLE;
+        }
+        try {
+            Object base = UNSAFE_STATIC_FIELD_BASE.invoke(UNSAFE, field);
+            Object off = UNSAFE_STATIC_FIELD_OFFSET.invoke(UNSAFE, field);
+            if (!(off instanceof Long offset)) {
+                return NOT_READABLE;
+            }
+            return UNSAFE_GET_OBJECT.invoke(UNSAFE, base, offset);
+        } catch (Throwable ignored) {
+            return NOT_READABLE;
+        }
+    }
+
+    /**
+     * 按「类 + 字段名」安全读静态字段；拿不到 {@code Field} 对象也算失败。
+     *
+     * <p>注意 {@code getDeclaredField} 本身<b>不会</b>触发类初始化，可以放心调用。</p>
+     */
+    public static Object readStaticQuietly(Class<?> owner, String name) {
+        if (owner == null || name == null) {
+            return NOT_READABLE;
+        }
+        try {
+            return readStaticQuietly(owner.getDeclaredField(name));
+        } catch (Throwable ignored) {
+            return NOT_READABLE;
+        }
+    }
+
+    // ------------------------------------------------------------------ 实例数值字段
+
+    /**
+     * 一个「实例原始类型字段」的直接访问器。
+     *
+     * <p>只覆盖 {@code float/int/double/long} 四种——血量与各类累加器只会是这几种。
+     * 偏移在构造时算好，之后所有读写都是裸内存访问，不做访问检查、不触发任何回调。</p>
+     */
+    public static final class NumericField {
+        private final java.lang.reflect.Field field;
+        private final long offset;
+        /** 0=float 1=int 2=double 3=long */
+        private final int kind;
+
+        NumericField(java.lang.reflect.Field field, long offset, int kind) {
+            this.field = field;
+            this.offset = offset;
+            this.kind = kind;
+        }
+
+        public String name() {
+            return field.getName();
+        }
+
+        public Class<?> owner() {
+            return field.getDeclaringClass();
+        }
+
+        /** 读成 {@code double}；任何异常返回 {@code NaN}。 */
+        public double get(Object target) {
+            try {
+                Object v = switch (kind) {
+                    case 0 -> UNSAFE_GET_FLOAT.invoke(UNSAFE, target, offset);
+                    case 1 -> UNSAFE_GET_INT.invoke(UNSAFE, target, offset);
+                    case 2 -> UNSAFE_GET_DOUBLE.invoke(UNSAFE, target, offset);
+                    default -> UNSAFE_GET_LONG.invoke(UNSAFE, target, offset);
+                };
+                return v instanceof Number n ? n.doubleValue() : Double.NaN;
+            } catch (Throwable ignored) {
+                return Double.NaN;
+            }
+        }
+
+        /** 按字段原始类型写回；失败返回 {@code false}。 */
+        public boolean set(Object target, double value) {
+            try {
+                Object boxed = switch (kind) {
+                    case 0 -> (float) value;
+                    case 1 -> (int) value;
+                    case 2 -> value;
+                    default -> (long) value;
+                };
+                switch (kind) {
+                    case 0 -> UNSAFE_PUT_FLOAT.invoke(UNSAFE, target, offset, boxed);
+                    case 1 -> UNSAFE_PUT_INT.invoke(UNSAFE, target, offset, boxed);
+                    case 2 -> UNSAFE_PUT_DOUBLE.invoke(UNSAFE, target, offset, boxed);
+                    default -> UNSAFE_PUT_LONG.invoke(UNSAFE, target, offset, boxed);
+                }
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @Override
+        public String toString() {
+            return owner().getName() + '#' + field.getName();
+        }
+    }
+
+    /** 该类是否支持实例数值字段访问（Unsafe 那一套是否可用）。 */
+    public static boolean supportsNumericFields() {
+        return UNSAFE != null && UNSAFE_OBJECT_FIELD_OFFSET != null
+                && UNSAFE_GET_FLOAT != null && UNSAFE_PUT_FLOAT != null
+                && UNSAFE_GET_INT != null && UNSAFE_PUT_INT != null
+                && UNSAFE_GET_DOUBLE != null && UNSAFE_PUT_DOUBLE != null
+                && UNSAFE_GET_LONG != null && UNSAFE_PUT_LONG != null;
+    }
+
+    /** 类名 → 它的实例数值字段表（含父类），按声明顺序。 */
+    private static final java.util.Map<String, List<NumericField>> NUMERIC_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * 枚举一个类（含父类）上所有实例原始类型字段。
+     *
+     * <p>跳过 {@code static} 与 {@code final}——血量累加器必须是可变的实例状态。
+     * 四个 JDK 内部类（{@code java.*}）整体跳过，避免把反射缓存之类的实现细节扫进来。</p>
+     */
+    public static List<NumericField> numericFieldsOf(Class<?> type) {
+        if (type == null || !supportsNumericFields()) {
+            return List.of();
+        }
+        String key = type.getName();
+        List<NumericField> cached = NUMERIC_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        List<NumericField> out = new ArrayList<>();
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            String cn = c.getName();
+            if (cn.startsWith("java.") || cn.startsWith("javax.")
+                    || cn.startsWith("jdk.") || cn.startsWith("sun.")
+                    || cn.startsWith("com.mojang.")) {
+                continue;
+            }
+            java.lang.reflect.Field[] declared;
+            try {
+                declared = c.getDeclaredFields();
+            } catch (Throwable ignored) {
+                continue;
+            }
+            for (java.lang.reflect.Field f : declared) {
+                int mod = 0;
+                try {
+                    mod = f.getModifiers();
+                } catch (Throwable ignored) {
+                    continue;
+                }
+                if (java.lang.reflect.Modifier.isStatic(mod)
+                        || java.lang.reflect.Modifier.isFinal(mod)) {
+                    continue;
+                }
+                Class<?> ft = f.getType();
+                int kind;
+                if (ft == float.class) {
+                    kind = 0;
+                } else if (ft == int.class) {
+                    kind = 1;
+                } else if (ft == double.class) {
+                    kind = 2;
+                } else if (ft == long.class) {
+                    kind = 3;
+                } else {
+                    continue;
+                }
+                try {
+                    Object raw = UNSAFE_OBJECT_FIELD_OFFSET.invoke(UNSAFE, f);
+                    if (raw instanceof Long off && off >= 0L) {
+                        out.add(new NumericField(f, off, kind));
+                    }
+                } catch (Throwable ignored) {
+                    // 拿不到偏移就跳过这个字段
+                }
+            }
+        }
+        List<NumericField> result = List.copyOf(out);
+        NUMERIC_CACHE.put(key, result);
+        return result;
     }
 }

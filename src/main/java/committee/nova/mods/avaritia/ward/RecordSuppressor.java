@@ -5,9 +5,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
 import java.io.File;
-import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -178,6 +178,12 @@ public final class RecordSuppressor {
             discover();
         }
 
+        // ★ 延迟重扫：一次性扫描时「类还没初始化、静态字段还是 null」的那些，
+        //   在这里慢慢补齐。预算固定（每 tick 最多 RESCAN_BUDGET 个），
+        //   且只做 Unsafe 内存读，不加载类、不解析字节、不触发初始化，
+        //   所以无论重试表多大，本方法的耗时都有硬上界。
+        drainRetries();
+
         // ★★ 线程探测：找出那些「按名加载不到」的类。
         //
         // 线程把两半信息同时给了出来：
@@ -347,8 +353,17 @@ public final class RecordSuppressor {
                         MAX_DIAG_LINES);
             }
         }
+        // 字段名 → 泛型签名。只解析一次字节，后面直接用。
+        // 空集合要不要占位全靠它，所以必须传下去，不能在循环里重复解析。
+        Map<String, String> signatures = new java.util.HashMap<>();
         for (ReflectAccess.FieldInfo fi : parsed) {
-            tryField(type, loader, fi.name(), fi.descriptor());
+            if (fi.signature() != null) {
+                signatures.put(fi.name(), fi.signature());
+            }
+        }
+
+        for (ReflectAccess.FieldInfo fi : parsed) {
+            tryField(type, loader, fi.name(), fi.descriptor(), fi.signature());
         }
 
         // 路二：直接问 JVM 要字段。
@@ -384,12 +399,13 @@ public final class RecordSuppressor {
                 // 缓存修复之后这些 Field 是真的、可用的，那就没必要再绕
                 // MethodHandles —— 句柄要求把返回类型写对，一旦描述符解析
                 // 有偏差（实测遇到 String→Character 的强制转换异常），
-                // 整张表就被静默丢掉。而 setAccessible+get 不关心类型，
+                // 整张表就被静默丢掉。而 Unsafe 直读不关心类型，
                 // 读出来是什么就是什么，再用 instanceof 判断，稳得多。
-                if (tryFieldObject(type, f)) {
+                if (tryFieldObject(type, f, signatures.get(f.getName()))) {
                     continue;
                 }
-                tryField(type, loader, f.getName(), descriptorOf(f.getType()));
+                tryField(type, loader, f.getName(), descriptorOf(f.getType()),
+                        signatures.get(f.getName()));
             }
         }
     }
@@ -432,6 +448,94 @@ public final class RecordSuppressor {
     private static final java.util.concurrent.atomic.AtomicInteger PREEMPT_HITS =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    // ------------------------------------------------------------------ 延迟重扫
+
+    /**
+     * 「读到了 null」的静态字段登记表。
+     *
+     * <h3>为什么需要它</h3>
+     * <p>静态字段在类初始化之前一律是 {@code null}。而我们的读取是
+     * <b>刻意不触发初始化</b>的（触发会 abort，见 {@link ReflectAccess#readStaticQuietly}）。
+     * 于是那些「还没被用到的类」当下读不到它们的去重集合。</p>
+     *
+     * <p>这份表就是补那一块：先记下来，之后每隔一段时间再读一次。
+     * 那个类一旦被游戏自己初始化了，字段就有值了，下次就读到。</p>
+     *
+     * <h3>为什么不会卡</h3>
+     * <p>重扫只做两件事：{@code Unsafe.getObject} 读内存 + 一次
+     * {@code instanceof}。不加载类、不解析字节、不碰类加载器、不触发初始化。
+     * 单次是纳秒级；每 tick 最多 {@link #RESCAN_BUDGET} 个，
+     * 总耗时远小于一次普通的区块计算。</p>
+     */
+    private static final class Retry {
+        final Class<?> type;
+        final String name;
+        int attempts;
+
+        Retry(Class<?> type, String name) {
+            this.type = type;
+            this.name = name;
+        }
+    }
+
+    /** 重试表。用 Map 按「类#字段」去重，避免同一个字段被登记多次。 */
+    private static final Map<String, Retry> RETRIES = new ConcurrentHashMap<>();
+
+    /** 单次 {@link #suppress} 最多处理多少个重试项。 */
+    private static final int RESCAN_BUDGET = 128;
+
+    /** 最多重试多少轮就放弃（约 2 分钟）。放弃后不再占用 CPU。 */
+    private static final int MAX_ATTEMPTS = 2400;
+
+    /** 重试表的容量上限，防止异常情况下无限增长。 */
+    private static final int MAX_RETRIES = 8192;
+
+    /** 登记一个「现在读到 null、之后再来读」的静态字段。 */
+    private static void scheduleRetry(Class<?> type, String name) {
+        if (type == null || name == null) {
+            return;
+        }
+        String key = type.getName() + '#' + name;
+        if (RETRIES.containsKey(key)) {
+            return;
+        }
+        if (RETRIES.size() >= MAX_RETRIES) {
+            return;
+        }
+        RETRIES.putIfAbsent(key, new Retry(type, name));
+    }
+
+    /**
+     * 处理一小批重试项；读到了就立刻占位。
+     *
+     * <p>由 {@link #suppress} 每 tick 调用一次，预算固定，不随重试表规模变化，
+     * 所以调用方的耗时是有上界的。</p>
+     */
+    private static void drainRetries() {
+        if (RETRIES.isEmpty()) {
+            return;
+        }
+        int done = 0;
+        Iterator<Map.Entry<String, Retry>> it = RETRIES.entrySet().iterator();
+        while (it.hasNext() && done < RESCAN_BUDGET) {
+            Retry r = it.next().getValue();
+            done++;
+            Object value = ReflectAccess.readStaticQuietly(r.type, r.name);
+            if (value == ReflectAccess.NOT_READABLE) {
+                it.remove();          // 永久读不到（字段没了 / 没有 Unsafe）→ 放弃
+                continue;
+            }
+            if (value != null) {
+                it.remove();          // 读到了 → 占位后不再需要
+                acceptStaticValue(r.type, r.name, value, signatureOfField(r.type, r.name));
+                continue;
+            }
+            if (++r.attempts >= MAX_ATTEMPTS) {
+                it.remove();          // 这个类始终没被初始化 → 放弃
+            }
+        }
+    }
+
     /**
      * 如果给的是一个「元素是 {@code Class} 的集合」，就把待保护的原版类提前放进去。
      *
@@ -447,21 +551,41 @@ public final class RecordSuppressor {
      * 我们不需要和它在字节码层面抢顺序。</p>
      *
      * <h3>安全性</h3>
-     * <p>只对「集合元素确实是 {@code Class}」的表动手；只加入原版类；
+     * <p>只对「元素确实是 {@code Class}」的集合动手；只加入原版类；
      * 只增不删，不改变对方任何已有语义。表本身通常只是缓存，多几个条目没有副作用。</p>
+     *
+     * <h3>★ 空集合必须靠泛型签名判断</h3>
+     * <p>类型擦除之后，运行时看不出 {@code Set} 装的是什么。一个空的
+     * {@code Set<Class>} 和一个空的 {@code Set<AEKey>} 在反射层面<b>完全一样</b>。</p>
+     *
+     * <p>曾经这里对「空集合」直接放行（理由：空集合正是提前占位的好时机）。
+     * 结果在整合包里把一个装了 {@code AEKey} 的空集合当成了类集合，
+     * 塞进去 9 个 {@code Class}；对方遍历时 {@code checkcast} 就成了
+     * {@code ClassCastException}，游戏崩溃。</p>
+     *
+     * <p>现在空集合<b>只认泛型签名</b>：{@code Signature} 属性里必须
+     * 明确写着元素类型是 {@code Class}。非空集合则直接看元素类型，
+     * 签名不可用也不要紧。</p>
+     *
+     * @param signature class 文件里的泛型签名，可能为 {@code null}
      */
     @SuppressWarnings("unchecked")
-    private static void tryPoisonDedupeSet(Object value) {
+    private static void tryPoisonDedupeSet(Object value, String signature) {
         if (!InfinityWard.SUPER_DEFENSE) {
             return;                         // 超级防御已关闭
         }
-        if (!(value instanceof Set<?> raw) || raw.isEmpty() && !looksLikeClassSet(raw)) {
+        if (!(value instanceof Set<?> raw)) {
+            return;
+        }
+        if (raw.isEmpty()) {
+            // ★ 空集合：只能靠签名。签名缺失或不含 Class，一律不动手。
+            if (!signatureDeclaresClassElement(signature)) {
+                return;
+            }
+        } else if (!looksLikeClassSet(raw)) {
             return;
         }
         try {
-            if (!looksLikeClassSet(raw)) {
-                return;
-            }
             if (!POISONED_SETS.add(raw)) {
                 return;                     // 已经处理过
             }
@@ -489,6 +613,29 @@ public final class RecordSuppressor {
     }
 
     /**
+     * 泛型签名里是否声明「元素是 {@code Class}」。
+     *
+     * <p>形如 {@code Ljava/util/Set<Ljava/lang/Class;>;} 或
+     * {@code Ljava/util/concurrent/ConcurrentHashMap$KeySetView<Ljava/lang/Class;...}。</p>
+     *
+     * <p>只认 {@code Ljava/lang/Class;} 与 {@code Ljava/lang/Class<}（带通配符的写法），
+     * 别的类型一概不认——宁可少占位，也不能塞错。</p>
+     */
+    private static boolean signatureDeclaresClassElement(String signature) {
+        if (signature == null || signature.isEmpty()) {
+            return false;
+        }
+        // 必须出现在泛型参数位置（'<' 之后），避免把 Set<Object> 里偶然出现的
+        // "Class" 片段误判。这里用最直接的写法：找 "<...Class...>"。
+        int lt = signature.indexOf('<');
+        if (lt < 0) {
+            return false;
+        }
+        String args = signature.substring(lt);
+        return args.contains("Ljava/lang/Class;") || args.contains("Ljava/lang/Class<");
+    }
+
+    /**
      * 判断一个集合是否「装的是 Class」。
      *
      * <p>空集合无法判断，所以对空集合也返回 true —— 空集合正是刚启动时的正常状态，
@@ -513,9 +660,14 @@ public final class RecordSuppressor {
     /**
      * 直接通过 {@code Field} 读一个静态字段；读出来是表就收下。
      *
+     * <p><b>必须走 {@link ReflectAccess#readStaticQuietly}。</b>
+     * 常规的 {@code field.get(null)} 会强制初始化声明该字段的类，
+     * 一旦那个静态块里有 OpenGL / native / 显存操作，就是 JVM 级 abort。</p>
+     *
      * @return true 表示「这个字段已经处理完了，不需要再走句柄那条路」
      */
-    private static boolean tryFieldObject(Class<?> type, java.lang.reflect.Field field) {
+    private static boolean tryFieldObject(Class<?> type, java.lang.reflect.Field field,
+                                          String signature) {
         if (field == null) {
             return false;
         }
@@ -523,32 +675,72 @@ public final class RecordSuppressor {
             if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 return false;
             }
-            // 表一定是对象；原始类型直接跳过，连 setAccessible 都不用做
+            // 表一定是对象；原始类型直接跳过
             Class<?> ft = field.getType();
             if (ft.isPrimitive()) {
                 return true;
             }
-            if (!field.canAccess(null)) {
-                field.setAccessible(true);
+            Object value = ReflectAccess.readStaticQuietly(field);
+            if (value == ReflectAccess.NOT_READABLE) {
+                return false;       // 交给句柄那条路再试（那条也不触发初始化）
             }
-            Object value = field.get(null);
-            // 顺手处理「去重集合」：这是掐断改写的关键一步。
-            tryPoisonDedupeSet(value);
-            if (value instanceof Map<?, ?> map) {
-                ReflectAccess.offerByteSource(map);
-                if (!CANDIDATES.contains(map)) {
-                    //noinspection unchecked
-                    CANDIDATES.add((Map<Object, Object>) map);
-                }
-            }
+            acceptStaticValue(type, field.getName(), value, signature);
             return true;
         } catch (Throwable ignored) {
             return false;       // 交给句柄那条路再试
         }
     }
 
-    /** 把 {@code Class} 转成 JVM 描述符，供 {@link #tryField} 复用同一套逻辑。 */
-    private static String descriptorOf(Class<?> t) {
+    /**
+     * 拿到一个静态字段的值之后要做的三件事：占位去重集合、登记字节源、收下候选表。
+     *
+     * <p>值为 {@code null} 时不算失败——说明声明它的类还没初始化，
+     * 交给周期重扫稍后再读。<b>绝不为了读出值而强制初始化那个类。</b></p>
+     *
+     * @param signature class 文件里的泛型签名（可能为 {@code null}），
+     *                  空集合靠它判断元素是不是 {@code Class}
+     */
+    private static void acceptStaticValue(Class<?> type, String name, Object value, String signature) {
+        if (value == null) {
+            // 还没有值：类未初始化，或字段本来就一直是 null。
+            // 登记到重试队列，之后每隔一段时间再读一次（纯内存读，代价可忽略）。
+            scheduleRetry(type, name);
+            return;
+        }
+        // 顺手处理「去重集合」：这是掐断改写的关键一步。
+        tryPoisonDedupeSet(value, signature);
+        if (value instanceof Map<?, ?> map) {
+            ReflectAccess.offerByteSource(map);
+            if (!CANDIDATES.contains(map)) {
+                //noinspection unchecked
+                CANDIDATES.add((Map<Object, Object>) map);
+            }
+        }
+    }
+
+    /**
+     * 从字节里取某个字段的泛型签名。
+     *
+     * <p>只用于「空集合要不要动手」这一个判断，取不到就返回 {@code null}
+     * （调用方会因此跳过，宁可少占位也不塞错）。</p>
+     */
+    private static String signatureOfField(Class<?> type, String name) {
+        if (type == null || name == null) {
+            return null;
+        }
+        try {
+            for (ReflectAccess.FieldInfo fi : ReflectAccess.fieldsOf(type)) {
+                if (name.equals(fi.name())) {
+                    return fi.signature();
+                }
+            }
+        } catch (Throwable ignored) {
+            // 取不到就当没有
+        }
+        return null;
+    }
+
+    /** 把 {@code Class} 转成 JVM 描述符，供 {@link #tryField} 复用同一套逻辑。 */    private static String descriptorOf(Class<?> t) {
         if (t == null) {
             return null;
         }
@@ -600,7 +792,8 @@ public final class RecordSuppressor {
      * <p>所以现在的顺序是：<b>先尽力取句柄 → 再判断值是不是表</b>。
      * 解析不出声明类型只会少一次类型精确匹配，不会丢掉整个字段。</p>
      */
-    private static void tryField(Class<?> type, ClassLoader loader, String name, String descriptor) {
+    private static void tryField(Class<?> type, ClassLoader loader, String name,
+                                 String descriptor, String signature) {
         if (name == null) {
             return;
         }
@@ -611,42 +804,30 @@ public final class RecordSuppressor {
                 && descriptor.charAt(0) != 'L' && descriptor.charAt(0) != '[') {
             return;
         }
-        // 声明类型只用于「让句柄类型更精确」，失败也不要紧
-        Class<?> declared = descriptor == null ? null : ReflectAccess.resolveType(descriptor, loader);
 
-        MethodHandle getter = ReflectAccess.anyStaticGetter(type, name, declared);
-        if (getter == null) {
-            // 同一个「类#字段」只报一次；总量也有上限。
-            // 上一轮这一处单独刷了 22250 行，必须限住。
-            if (REPORTED_FAILURES.add("NFH:" + type.getName() + "#" + name)) {
-                int n = NOISE_COUNT.incrementAndGet();
-                if (n <= MAX_DIAG_LINES) {
-                    Const.LOGGER.info("记录抑制: [未拿到句柄] {}#{} 声明={}",
-                            type.getName(), name, declared == null ? "未解析" : declared.getName());
-                } else if (n == MAX_DIAG_LINES + 1) {
-                    Const.LOGGER.info("记录抑制: [未拿到句柄] 已达 {} 条上限，后续只计数不再逐条打印",
-                            MAX_DIAG_LINES);
-                }
-            }
+        // ★ 用 Unsafe 静态读，绝不用 MethodHandle 的 getter。
+        //
+        //   MethodHandle 生成的静态读取器在 invoke 时会走
+        //   DirectMethodHandle$EnsureInitialized —— 也就是<b>强制类初始化</b>。
+        //   这类在别的模组里可能正跑着 OpenGL / native，一旦被我们在
+        //   服务端线程触发，就是 JVM 级 abort，连异常都抓不到。
+        Object value = ReflectAccess.readStaticQuietly(type, name);
+        if (value != ReflectAccess.NOT_READABLE) {
+            acceptStaticValue(type, name, value, signature);
             return;
         }
-        try {
-            Object value = getter.invoke();
-            // 同样处理去重集合：句柄这条路也要覆盖，否则只走句柄的类就漏了。
-            tryPoisonDedupeSet(value);
-            if (value instanceof Map<?, ?> map) {
-                // 顺带登记字节源：如果这张表是「类名 → 字节」，
-                // 它就为后续所有类的字段解析提供了一条稳定的字节通道。
-                // 通用判据，不关心是谁提供的表。
-                ReflectAccess.offerByteSource(map);
-                if (!CANDIDATES.contains(map)) {
-                    //noinspection unchecked
-                    CANDIDATES.add((Map<Object, Object>) map);
-                }
-            }
-        } catch (Throwable ignored) {
-            if (DIAG) {
-                Const.LOGGER.info("记录抑制: [读取失败] {}#{} —— {}", type.getName(), name, ignored);
+
+        // 读不到（没有 Unsafe、反射缓存被污染等）：只报一次，不再尝试任何会触发初始化的路径。
+        // 同一个「类#字段」只报一次；总量也有上限。
+        // 上一轮这一处单独刷了 22250 行，必须限住。
+        if (REPORTED_FAILURES.add("NFH:" + type.getName() + "#" + name)) {
+            int n = NOISE_COUNT.incrementAndGet();
+            if (n <= MAX_DIAG_LINES) {
+                Const.LOGGER.info("记录抑制: [静态读不可用] {}#{} 描述符={}",
+                        type.getName(), name, descriptor);
+            } else if (n == MAX_DIAG_LINES + 1) {
+                Const.LOGGER.info("记录抑制: [静态读不可用] 已达 {} 条上限，后续只计数不再逐条打印",
+                        MAX_DIAG_LINES);
             }
         }
     }

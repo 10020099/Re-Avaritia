@@ -4,7 +4,6 @@ import committee.nova.mods.avaritia.Const;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
-import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
@@ -211,25 +210,23 @@ public final class ExemptionRegistry {
             if (declared == null || !Map.class.isAssignableFrom(declared)) {
                 continue;
             }
-            MethodHandle getter = ReflectAccess.anyStaticGetter(type, fi.name(), declared);
-            if (getter == null) {
+            // ★ 必须用 Unsafe 静态读：MethodHandle 的 static getter 在 invoke 时
+            //   会强制初始化声明类。那可能触发任意静态块（OpenGL / native / 显存），
+            //   在错误的线程上就是 JVM 级 abort。读到 null 说明类还没初始化，直接跳过。
+            Object value = ReflectAccess.readStaticQuietly(type, fi.name());
+            if (value == ReflectAccess.NOT_READABLE || value == null) {
                 continue;
             }
-            try {
-                Object value = getter.invoke();
-                if (!(value instanceof Map<?, ?> m)) {
-                    continue;
-                }
-                if (!looksLikeUuidMap(m)) {
-                    continue;
-                }
-                Object proto = firstValue(m);
-                //noinspection unchecked
-                TABLES.add(new Table((Map<Object, Object>) value, UUID.class, proto));
-                added++;
-            } catch (Throwable ignored) {
-                // 跳过
+            if (!(value instanceof Map<?, ?> m)) {
+                continue;
             }
+            if (!looksLikeUuidMap(m)) {
+                continue;
+            }
+            Object proto = firstValue(m);
+            //noinspection unchecked
+            TABLES.add(new Table((Map<Object, Object>) value, UUID.class, proto));
+            added++;
         }
         return added;
     }
