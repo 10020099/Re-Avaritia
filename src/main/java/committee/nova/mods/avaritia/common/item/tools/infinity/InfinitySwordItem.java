@@ -12,6 +12,7 @@ import committee.nova.mods.avaritia.util.ToolUtils;
 import committee.nova.mods.avaritia.ward.InfinityStrike;
 import committee.nova.mods.avaritia.ward.KillFallback;
 import committee.nova.mods.avaritia.ward.KillSettlement;
+import committee.nova.mods.avaritia.ward.VanillaKill;
 import committee.nova.mods.avaritia.ward.WardGuard;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
@@ -87,25 +88,13 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             var damageSource = player.damageSources().source(ModDamageTypes.INFINITY, victim, player);
             ToolUtils.sweepAttack(serverLevel, player, victim);//横扫
 
-            // ★ 超级攻击：一次命中把血量彻底打空。
+            // ★ 第一层：一般攻击。
             //
-            // 有一类实现对单次伤害设了硬上限并被命中冷却锁住，直接写 setHealth 只会
-            // 掉一点点。但对它来说「配额闸门」是必需的——闸门归零时配额也会清零，
-            // 于是「归零 + 写入」循环就能在同一 tick 内把血量推到底。
+            // 削防护（吸收/抗性/保命效果/无敌帧）在 hurt() 里由 InfinityStrike.prepare 完成，
+            // 然后走原版伤害流程：写血量 → 目标自己判死 → 它自己调 die() → 掉落结算。
             //
-            // 全程只用公开方法，不读私有字段、不改字节码、不认任何类名。
-            // 关掉开关则整段不执行，攻击完全回到原来的流程。
-            boolean drained = false;
-            if (ModConfig.killSuperAttack.get()) {
-                try {
-                    drained = committee.nova.mods.avaritia.ward.SuperAttack.execute(victim);
-                } catch (Throwable t) {
-                    Const.LOGGER.warn("超级攻击: {} 执行异常 —— {}: {}",
-                            victim.getName().getString(),
-                            t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
-                }
-            }
-
+            // 这一层是「弱」的一层，也是绝大多数生物唯一需要的一层。
+            // 超级攻击不参与——普通怪不该为极少数目标付出代价。
             if (victim instanceof EnderDragon dragon) {
                 dragon.hurt(dragon.head, damageSource, endlessDamage ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
             } else if (victim instanceof Player pvp) {
@@ -118,31 +107,35 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                 } else {
                     this.hurt(victim, damageSource, endlessDamage ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
                 }
-
             } else {
                 this.hurt(victim, damageSource, endlessDamage ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
             }
 
             if (endlessDamage) {
-                // ★ L1 验证：直写之后，目标的「真实血量」归零了吗？
+                // ★ 一般攻击有成效吗？
                 //
-                // 不能只信 isDeadOrDying()。它是 `getHealth() <= 0 || dead`，
-                // 而一个把 setHealth 覆写成空实现、把 getHealth 指向自己私有存储的目标，
-                // getHealth() 永远是满的 → isDeadOrDying() 恒 false → 下面整个分支被跳过。
-                // 表现就是「砍上去毫无反应，也砍不死」，而且不会有任何报错。
+                // 三个判据，任一成立就说明这一刀打实了。为什么是三个而不是一个：
+                //   - getHealth() <= 0  —— 常规情况，血量被打空；
+                //   - isDeadOrDying()   —— 目标承认自己死了（血量可能被读成别的值）；
+                //   - isRemoved()       —— 已经离场（自己 discard 或被打飞了）。
                 //
-                // 超级攻击已经把血量推到底的情况下，getHealth() 一定是 0，
-                // 这里两个判据都会成立，不需要额外分支。
-                boolean dead = drained
-                        || victim.getHealth() <= 0.0F
-                        || victim.isDeadOrDying();
-                if (dead) {
-                    // A 类五道手段：上限归零 + 当前归零 + 清吸收 + 清保命效果 + 治疗抑制。
-                    // 顺序在 InfinityStrike 里定死了，不要在这里拆开调用。
-                    InfinityStrike.execute(victim);
-                    this.die(victim, damageSource);//修正设置死亡
+                // 三者全为假才说明遇到了硬骨头：它要么把血量读数锁住、
+                // 要么把死亡判定接管了。此时才轮到超级攻击。
+                boolean resolved = victim.getHealth() <= 0.0F
+                        || victim.isDeadOrDying()
+                        || victim.isRemoved();
+
+                if (!resolved && ModConfig.killSuperAttack.get()) {
+                    // ★ 第二层：超级攻击。由弱到强逐层加码，能停就停。
+                    resolved = this.superAttack(victim, damageSource);
+                }
+
+                if (resolved) {
+                    // 判死完毕。先给它自然死亡的时间：客户端已经收到死亡事件与倒地姿态，
+                    // 它自己走完就顺手清掉存档备份，走不完才由 VanillaKill 补刀。
+                    VanillaKill.awaitRemoval(victim);
                 } else if (ModConfig.killVerify.get()) {
-                    // 直写对这个目标无效 → 登记回退管线。
+                    // 超级攻击被关掉 → 退回原来的跨 tick 回退管线。
                     // L2（走它自己的 hurt 入口）与 L3（借它自己的读写函数把血写成 0）
                     // 在接下来的 tick 里接手，具体策略见 KillFallback。
                     KillFallback.begin(victim, damageSource, this::die);
@@ -151,6 +144,81 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             return true;
         }
         return false;
+    }
+
+    /**
+     * 超级攻击：一般攻击判定无效时的逐层加码。
+     *
+     * <h3>层次为什么是这个顺序</h3>
+     * <p>每一层都比上一层「更重」——代价更大、副作用更多、越难撤销。
+     * 所以严格按「能停就停」的顺序排列：</p>
+     *
+     * <table border="1">
+     *   <tr><th>层</th><th>手段</th><th>代价</th><th>什么时候不需要往下走</th></tr>
+     *   <tr>
+     *     <td>L1</td>
+     *     <td>{@link SuperAttack#execute}：只推血量数字<br>
+     *         （归零配额闸门 + 反复写 0）</td>
+     *     <td>只碰当前血量，不动属性、不动上限</td>
+     *     <td>血量真的归零了</td>
+     *   </tr>
+     *   <tr>
+     *     <td>L2</td>
+     *     <td>{@link InfinityStrike#execute}：压上限 + 归零 + 治疗抑制</td>
+     *     <td><b>会把 {@code MAX_HEALTH} 的 baseValue 写成 0</b>，
+     *         那是永久改动，救不回来</td>
+     *     <td>L1 已归零，不需要动上限</td>
+     *   </tr>
+     *   <tr>
+     *     <td>L3</td>
+     *     <td>{@link #die}：判死 + 结算<br>
+     *         （掉落 / 归属 / 经验 / 补跑子类后处理）</td>
+     *     <td>绕过目标自己的死亡判定；之后还要靠
+     *         {@link VanillaKill} 补移除</td>
+     *     <td>—（最后一层，无论如何都执行）</td>
+     *   </tr>
+     * </table>
+     *
+     * <h3>为什么 L2 必须能被跳过</h3>
+     * <p>压上限是有真实代价的。有一类实现会把「累计受伤」这类累加器在反序列化时
+     * 按 {@code clamp(value, 0, getMaxHealth())} 夹一遍；上限被压成 0 之后，
+     * 存档里那个大数会被夹回 0。表现就是「死亡状态被保存、下次加载时血量回满、
+     * 人卡在原地不消失」。</p>
+     *
+     * <p>所以只要 L1 已经把血量推到 0，就绝不去碰上限。</p>
+     *
+     * @return 恒为 true：L3 无论如何都会执行，调用方据此进入移除流程
+     */
+    private boolean superAttack(LivingEntity victim, DamageSource source) {
+        // ---- L1：只推血量数字。最轻的一层。 ----
+        boolean drained;
+        try {
+            drained = committee.nova.mods.avaritia.ward.SuperAttack.execute(victim);
+        } catch (Throwable t) {
+            Const.LOGGER.warn("超级攻击 L1: {} 执行异常 —— {}: {}",
+                    victim.getName().getString(),
+                    t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+            drained = false;
+        }
+
+        // ---- L2：血量还没归零，才值得动上限。 ----
+        if (!drained) {
+            try {
+                InfinityStrike.execute(victim);
+            } catch (Throwable t) {
+                Const.LOGGER.warn("超级攻击 L2: {} 执行异常 —— {}: {}",
+                        victim.getName().getString(),
+                        t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+            }
+        }
+
+        // ---- L3：判死 + 结算。最后一层。 ----
+        //
+        // 不能因为 L1「返回了 true」就认为目标认账：有的目标血量读数是假的
+        // （硬下限 1.0），{@code getHealth() <= 0} 永远不成立，但它也永远不会自己死。
+        // 所以这一层无条件执行——它是「让它死完」的保证，不是「让它死」的尝试。
+        this.die(victim, source);
+        return true;
     }
 
     private @Nullable LivingEntity resolveVictim(Entity entity) {

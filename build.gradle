@@ -182,6 +182,12 @@ dependencies {
 
     compileOnly 'org.jetbrains:annotations:24.1.0'
 
+    // ---- ASM ----
+    // 血量读取链分析要读目标类的字节码。Forge 运行时自带 ASM 9.7
+    // （Mixin 就依赖它），所以只需编译期可见，不必打进成品。
+    compileOnly 'org.ow2.asm:asm:9.7'
+    compileOnly 'org.ow2.asm:asm-tree:9.7'
+
     // ---- Lombok ----
     // 源码大量使用 @Getter / @Setter / @RequiredArgsConstructor（如 core/singularity/*），
     // 上游就是靠它编译的，不能砍。爆改时新写的类也可以直接用。

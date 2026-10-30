@@ -906,13 +906,15 @@ public final class ReflectAccess {
     /**
      * 一个「实例原始类型字段」的直接访问器。
      *
-     * <p>只覆盖 {@code float/int/double/long} 四种——血量与各类累加器只会是这几种。
-     * 偏移在构造时算好，之后所有读写都是裸内存访问，不做访问检查、不触发任何回调。</p>
+     * <p>覆盖 {@code float/int/double/long/boolean}——血量、各类累加器，
+     * 以及「拒绝标志」这类守卫开关，都是这几种。</p>
+     *
+     * <p>偏移在构造时算好，之后所有读写都是裸内存访问，不做访问检查、不触发任何回调。</p>
      */
     public static final class NumericField {
         private final java.lang.reflect.Field field;
         private final long offset;
-        /** 0=float 1=int 2=double 3=long */
+        /** 0=float 1=int 2=double 3=long 4=boolean */
         private final int kind;
 
         NumericField(java.lang.reflect.Field field, long offset, int kind) {
@@ -929,6 +931,11 @@ public final class ReflectAccess {
             return field.getDeclaringClass();
         }
 
+        /** 该字段是否为 {@code boolean}（JVM 里按 int 存取）。 */
+        public boolean isBoolean() {
+            return kind == 4;
+        }
+
         /** 读成 {@code double}；任何异常返回 {@code NaN}。 */
         public double get(Object target) {
             try {
@@ -936,6 +943,7 @@ public final class ReflectAccess {
                     case 0 -> UNSAFE_GET_FLOAT.invoke(UNSAFE, target, offset);
                     case 1 -> UNSAFE_GET_INT.invoke(UNSAFE, target, offset);
                     case 2 -> UNSAFE_GET_DOUBLE.invoke(UNSAFE, target, offset);
+                    case 4 -> UNSAFE_GET_INT.invoke(UNSAFE, target, offset);
                     default -> UNSAFE_GET_LONG.invoke(UNSAFE, target, offset);
                 };
                 return v instanceof Number n ? n.doubleValue() : Double.NaN;
@@ -947,17 +955,13 @@ public final class ReflectAccess {
         /** 按字段原始类型写回；失败返回 {@code false}。 */
         public boolean set(Object target, double value) {
             try {
-                Object boxed = switch (kind) {
-                    case 0 -> (float) value;
-                    case 1 -> (int) value;
-                    case 2 -> value;
-                    default -> (long) value;
-                };
                 switch (kind) {
-                    case 0 -> UNSAFE_PUT_FLOAT.invoke(UNSAFE, target, offset, boxed);
-                    case 1 -> UNSAFE_PUT_INT.invoke(UNSAFE, target, offset, boxed);
-                    case 2 -> UNSAFE_PUT_DOUBLE.invoke(UNSAFE, target, offset, boxed);
-                    default -> UNSAFE_PUT_LONG.invoke(UNSAFE, target, offset, boxed);
+                    case 0 -> UNSAFE_PUT_FLOAT.invoke(UNSAFE, target, offset, (float) value);
+                    case 1 -> UNSAFE_PUT_INT.invoke(UNSAFE, target, offset, (int) value);
+                    case 2 -> UNSAFE_PUT_DOUBLE.invoke(UNSAFE, target, offset, value);
+                    case 4 -> UNSAFE_PUT_INT.invoke(UNSAFE, target, offset,
+                            value != 0.0D ? 1 : 0);
+                    default -> UNSAFE_PUT_LONG.invoke(UNSAFE, target, offset, (long) value);
                 }
                 return true;
             } catch (Throwable ignored) {
@@ -985,6 +989,34 @@ public final class ReflectAccess {
             new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
+     * 这个类是不是「引擎 / 平台」的类——它们的字段一律不许碰。
+     *
+     * <h3>为什么必须排除</h3>
+     * <p>{@code Entity} 上有 49 个、{@code LivingEntity} 上有 50 个
+     * 「非 static 非 final 的原始数值字段」，全是引擎的核心运行状态：
+     * 实体 id、tick 计数、受伤/死亡计时、坐标与旋转、各类冷却计数器。</p>
+     *
+     * <p>把这些字段当成「血量累加器」去加减，会立刻让实体进入自相矛盾的
+     * 状态，最终表现是 JVM 级崩溃——例如属性表查表越界
+     * （{@code AttributeMap.getValue}）、或目标自己的编解码器拿到非法数据
+     * （{@code Integer.parseUnsignedInt} 读野地址）。</p>
+     *
+     * <p>真正的血量累加器一定是<b>目标模组自己定义的</b>，
+     * 不可能落在 vanilla 或加载器的类里。所以整段排除是安全且必要的。</p>
+     */
+    private static boolean isEngineClass(String cn) {
+        return cn.startsWith("java.") || cn.startsWith("javax.")
+                || cn.startsWith("jdk.") || cn.startsWith("sun.")
+                || cn.startsWith("com.mojang.")
+                || cn.startsWith("net.minecraft.")
+                || cn.startsWith("net.minecraftforge.")
+                || cn.startsWith("cpw.mods.")
+                || cn.startsWith("org.spongepowered.")
+                || cn.startsWith("it.unimi.")
+                || cn.startsWith("io.netty.");
+    }
+
+    /**
      * 枚举一个类（含父类）上所有实例原始类型字段。
      *
      * <p>跳过 {@code static} 与 {@code final}——血量累加器必须是可变的实例状态。
@@ -1002,9 +1034,7 @@ public final class ReflectAccess {
         List<NumericField> out = new ArrayList<>();
         for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
             String cn = c.getName();
-            if (cn.startsWith("java.") || cn.startsWith("javax.")
-                    || cn.startsWith("jdk.") || cn.startsWith("sun.")
-                    || cn.startsWith("com.mojang.")) {
+            if (isEngineClass(cn)) {
                 continue;
             }
             java.lang.reflect.Field[] declared;
@@ -1034,6 +1064,8 @@ public final class ReflectAccess {
                     kind = 2;
                 } else if (ft == long.class) {
                     kind = 3;
+                } else if (ft == boolean.class) {
+                    kind = 4;
                 } else {
                     continue;
                 }
