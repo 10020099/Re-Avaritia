@@ -87,6 +87,12 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.is_sword_attack_endless.tooltip"),
                 ModConfig.isSwordAttackEndless::set, ModConfig.isSwordAttackEndless);
 
+        // 右键共享左键的攻击逻辑。默认关闭——右键是范围攻击，
+        // 开启后半径内所有生物一起走必杀结算，误伤代价很大。
+        addBooleanEntry("sword_right_click_kill", ModConfig.swordRightClickKill,
+                Component.translatable("config.avaritia.sword_right_click_kill.tooltip"),
+                ModConfig.swordRightClickKill::set, ModConfig.swordRightClickKill);
+
         addIntEntry("sub_arrow_damage", ModConfig.subArrowDamage, 100, 100000,
                 Component.translatable("config.avaritia.sub_arrow_damage.tooltip"),
                 ModConfig.subArrowDamage::set, ModConfig.subArrowDamage);
@@ -334,6 +340,7 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.isSwordAttackLightning.set(ModConfig.isSwordAttackLightning.getDefault());
         ModConfig.isSwordAttackEndless.set(ModConfig.isSwordAttackEndless.getDefault());
         ModConfig.subArrowDamage.set(ModConfig.subArrowDamage.getDefault());
+        ModConfig.swordRightClickKill.set(ModConfig.swordRightClickKill.getDefault());
         ModConfig.pickAxeBreakRange.set(ModConfig.pickAxeBreakRange.getDefault());
         ModConfig.shovelBreakRange.set(ModConfig.shovelBreakRange.getDefault());
         ModConfig.singularityTimeRequired.set(ModConfig.singularityTimeRequired.getDefault());

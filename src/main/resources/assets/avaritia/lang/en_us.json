@@ -166,6 +166,8 @@
   "config.avaritia.is_merge_matter_cluster.tooltip": "Whether to merge matter cluster",
   "config.avaritia.is_sword_attack_endless": "Sword Cause Endless Damage",
   "config.avaritia.is_sword_attack_endless.tooltip": "Does the right key cause infinity damage",
+  "config.avaritia.sword_right_click_kill": "Right Click Shares Left Click Attack Logic",
+  "config.avaritia.sword_right_click_kill.tooltip": "When enabled, mobs hit by right-click aoe use the exact same resolution as left-click, including Super Attack. Players, item entities and projectiles are unaffected. Off by default to prevent friendly fire.",
   "config.avaritia.is_sword_attack_item_entity": "Sword Damage Item Entity",
   "config.avaritia.is_sword_attack_item_entity.tooltip": "In kill mode does kill item_entity?",
   "config.avaritia.is_sword_attack_projectile": "Sword Damage Projectile",

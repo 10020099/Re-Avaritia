@@ -20,6 +20,18 @@ public class ModConfig {
     public static final ForgeConfigSpec.BooleanValue isSwordAttackProjectile;
     public static final ForgeConfigSpec.BooleanValue isSwordAttackLightning;
     public static final ForgeConfigSpec.BooleanValue isSwordAttackEndless;
+    /**
+     * 右键是否共享左键的攻击逻辑。
+     *
+     * <p>关闭时右键完全走原有流程（范围普通伤害）。开启后，范围内每个<b>非玩家生物</b>
+     * 都会走与左键相同的必杀判定（含超级攻击分层）。</p>
+     *
+     * <p><b>默认关闭。</b>右键是范围攻击，开启后等于半径内所有生物一起秒，
+     * 站在村子里右键一次就是屠村。这个代价必须由使用者主动选择。</p>
+     *
+     * <p>玩家、掉落物、弹射物、经验球不受本开关影响，永远保持原有行为。</p>
+     */
+    public static final ForgeConfigSpec.BooleanValue swordRightClickKill;
     public static final ForgeConfigSpec.IntValue subArrowDamage;
     public static final ForgeConfigSpec.IntValue axeChainCount;
     public static final ForgeConfigSpec.IntValue pickAxeBreakRange;
@@ -170,6 +182,7 @@ public class ModConfig {
         isSwordAttackProjectile = buildBoolean(common, "config.avaritia.is_sword_attack_projectile", false, "config.avaritia.is_sword_attack_projectile.tooltip");
         isSwordAttackLightning = buildBoolean(common, "config.avaritia.is_sword_attack_lightning", false, "config.avaritia.is_sword_attack_lightning.tooltip");
         isSwordAttackEndless = buildBoolean(common, "config.avaritia.is_sword_attack_endless", true, "config.avaritia.is_sword_attack_endless.tooltip");
+        swordRightClickKill = buildBoolean(common, "config.avaritia.sword_right_click_kill", false, "config.avaritia.sword_right_click_kill.tooltip");
         subArrowDamage = buildInt(common, "config.avaritia.sub_arrow_damage", 10000, 100, 100000, "config.avaritia.sub_arrow_damage.tooltip");
         axeChainCount = buildInt(common, "Axe Chain Count", 64, 16, 128, "Chain number of endless axe cutting trees");
         pickAxeBreakRange = buildInt(common, "config.avaritia.pickaxe_break_range", 8, 2, 32, "config.avaritia.pickaxe_break_range.tooltip");

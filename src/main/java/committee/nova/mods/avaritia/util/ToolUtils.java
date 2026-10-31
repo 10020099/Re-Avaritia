@@ -546,6 +546,28 @@ public class ToolUtils {
      * @param lightOn    使用闪电
      */
     public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal, boolean lightOn) {
+        aoeAttack(player, range, damage, hurtAnimal, lightOn, null);
+    }
+
+    /**
+     * 范围攻击（可指定生物命中回调）。
+     *
+     * <h3>回调的作用范围</h3>
+     * <p>{@code onLivingHit} <b>只对非玩家生物生效</b>。掉落物、弹射物、经验球这些
+     * 非生物实体<b>永远走原有的 discard / hurt 分支</b>，与不传回调时逐字相同。</p>
+     *
+     * <p>玩家同样被排除在外：右键是范围攻击，让「共享左键逻辑」顺手把周围玩家
+     * 一起秒掉是不可接受的。玩家在此退回普通伤害分支。</p>
+     *
+     * <p>换句话说：<b>不传回调时，本方法的行为与加入本参数之前完全一致。</b>
+     * 这也是 {@code InfinityHandler} 那条调用路径的前提。</p>
+     *
+     * @param onLivingHit 生物命中时的处理（可为 {@code null}）。
+     *                    参数是「被命中的生物」与「本次伤害源」。
+     */
+    public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal,
+                                 boolean lightOn,
+                                 @Nullable java.util.function.BiConsumer<LivingEntity, DamageSource> onLivingHit) {
         if (player.level().isClientSide) return;
 
         AABB aabb = player.getBoundingBox().inflate(range, range, range);
@@ -575,8 +597,17 @@ public class ToolUtils {
                     }
                 })
                 .forEach(entity -> {
+                    // ===== ① 生物 =====
                     if (entity instanceof LivingEntity livingEntity) {
-                        if (livingEntity instanceof EnderDragon dragon) {
+                        if (onLivingHit != null && !(livingEntity instanceof Player)) {
+                            // 调用方接管：走它自己的攻击结算（寰宇剑的左键逻辑）
+                            //
+                            // Player 必须排除在外：Player 也是 LivingEntity，
+                            // 但「共享左键攻击逻辑」意味着必杀，右键范围攻击时
+                            // 顺手把周围玩家一起秒掉是不可接受的。
+                            // 玩家在此退回下面的普通伤害分支。
+                            onLivingHit.accept(livingEntity, src);
+                        } else if (livingEntity instanceof EnderDragon dragon) {
                             dragon.setHealth(0);
                         } else if (livingEntity instanceof WitherBoss wither) {
                             wither.setInvulnerableTicks(0);
@@ -584,13 +615,17 @@ public class ToolUtils {
                         } else {
                             livingEntity.hurt(src, damage);
                         }
-                    } else if (entity instanceof ExperienceOrb || entity instanceof AbstractArrow) {
+                    }
+                    // ===== ② 非生物：无论有没有回调，行为完全不变 =====
+                    else if (entity instanceof ExperienceOrb || entity instanceof AbstractArrow) {
                         entity.discard();
-                    }else if(entity instanceof Projectile){
+                    } else if (entity instanceof Projectile) {
                         entity.discard();
-                    } else if (entity instanceof Entity) {
+                    } else {
                         entity.hurt(src, damage);
                     }
+
+                    // ===== ③ 闪电：不变 =====
                     if (lightOn) trySummonLightning(player.level(), 1, entity.blockPosition(),
                             player instanceof ServerPlayer serverPlayer ? serverPlayer : null);
                 });

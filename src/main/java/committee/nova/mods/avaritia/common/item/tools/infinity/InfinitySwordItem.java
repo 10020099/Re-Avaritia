@@ -88,6 +88,20 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             var damageSource = player.damageSources().source(ModDamageTypes.INFINITY, victim, player);
             ToolUtils.sweepAttack(serverLevel, player, victim);//横扫
 
+            // 玩家不参与必杀：自己人由 WardGuard 兜住，别人也该有活路。
+            if (victim instanceof Player pvp) {
+                if (ToolUtils.isInfinite(pvp)) {
+                    if (ModConfig.isSwordAttackExplode.get()) {
+                        // 玩家身着无尽甲则只造成爆炸伤害
+                        serverLevel.explode(player, pvp.getBlockX(), pvp.getBlockY(), pvp.getBlockZ(), 25.0F, Level.ExplosionInteraction.MOB);
+                    }
+                    return true;//直接返回
+                }
+                // 非无尽甲玩家：照常受一次普通伤害，但绝不走必杀那条路
+                this.hurt(victim, damageSource, endlessDamage ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
+                return true;
+            }
+
             // ★ 第一层：一般攻击。
             //
             // 削防护（吸收/抗性/保命效果/无敌帧）在 hurt() 里由 InfinityStrike.prepare 完成，
@@ -97,53 +111,73 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             // 超级攻击不参与——普通怪不该为极少数目标付出代价。
             if (victim instanceof EnderDragon dragon) {
                 dragon.hurt(dragon.head, damageSource, endlessDamage ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
-            } else if (victim instanceof Player pvp) {
-                if (ToolUtils.isInfinite(pvp)) {
-                     if(ModConfig.isSwordAttackExplode.get()) {
-                         // 玩家身着无尽甲则只造成爆炸伤害
-                         serverLevel.explode(player, pvp.getBlockX(), pvp.getBlockY(), pvp.getBlockZ(), 25.0F, Level.ExplosionInteraction.MOB);
-                     }
-                    return true;//直接返回
-                } else {
-                    this.hurt(victim, damageSource, endlessDamage ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
-                }
             } else {
                 this.hurt(victim, damageSource, endlessDamage ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
             }
 
-            if (endlessDamage) {
-                // ★ 一般攻击有成效吗？
-                //
-                // 三个判据，任一成立就说明这一刀打实了。为什么是三个而不是一个：
-                //   - getHealth() <= 0  —— 常规情况，血量被打空；
-                //   - isDeadOrDying()   —— 目标承认自己死了（血量可能被读成别的值）；
-                //   - isRemoved()       —— 已经离场（自己 discard 或被打飞了）。
-                //
-                // 三者全为假才说明遇到了硬骨头：它要么把血量读数锁住、
-                // 要么把死亡判定接管了。此时才轮到超级攻击。
-                boolean resolved = victim.getHealth() <= 0.0F
-                        || victim.isDeadOrDying()
-                        || victim.isRemoved();
-
-                if (!resolved && ModConfig.killSuperAttack.get()) {
-                    // ★ 第二层：超级攻击。由弱到强逐层加码，能停就停。
-                    resolved = this.superAttack(victim, damageSource);
-                }
-
-                if (resolved) {
-                    // 判死完毕。先给它自然死亡的时间：客户端已经收到死亡事件与倒地姿态，
-                    // 它自己走完就顺手清掉存档备份，走不完才由 VanillaKill 补刀。
-                    VanillaKill.awaitRemoval(victim);
-                } else if (ModConfig.killVerify.get()) {
-                    // 超级攻击被关掉 → 退回原来的跨 tick 回退管线。
-                    // L2（走它自己的 hurt 入口）与 L3（借它自己的读写函数把血写成 0）
-                    // 在接下来的 tick 里接手，具体策略见 KillFallback。
-                    KillFallback.begin(victim, damageSource, this::die);
-                }
-            }
+            // ★ 第二层：判死 + 超级攻击 + 收尾。左键与右键共用同一个方法。
+            this.attackOne(victim, damageSource);
             return true;
         }
         return false;
+    }
+
+    /**
+     * 一次攻击的<b>后半段</b>：判死、必要时升级为超级攻击、最后交给收尾流程。
+     *
+     * <h3>它不负责写伤害</h3>
+     * <p>伤害写入留在调用点，因为左键对末影龙有 {@code hurt(head, ...)} 的部位特判，
+     * 对玩家有爆炸分支——这些都是"怎么打"，不是"打完怎么判"。
+     * 本方法只回答一个问题：<b>这一刀之后，它算不算死了。</b></p>
+     *
+     * <h3>谁会调用它</h3>
+     * <ul>
+     *   <li>左键：{@link #onLeftClickEntity} 命中生物时；</li>
+     *   <li>右键：{@link #use} 在「右键共享左键攻击逻辑」开关开启时，
+     *       对范围内每个生物逐个调用（通过 {@link ToolUtils#aoeAttack}
+     *       的生物命中回调）。</li>
+     * </ul>
+     *
+     * <p>两条路走的是<b>同一个方法</b>，所以"一模一样"是结构保证的，
+     * 不靠两份代码人工同步。</p>
+     *
+     * <h3>为什么玩家不在本方法内处理</h3>
+     * <p>必杀对玩家代价太大（联机时等于一键清场），所以玩家分支留在两个调用点
+     * 各自处理，本方法只接受生物。调用方必须先把 {@code Player} 排除掉。</p>
+     *
+     * <h3>判据为什么是三个</h3>
+     * <ul>
+     *   <li>{@code getHealth() <= 0}  —— 常规情况，血量被打空；</li>
+     *   <li>{@code isDeadOrDying()}  —— 目标承认自己死了（血量可能被读成别的值）；</li>
+     *   <li>{@code isRemoved()}      —— 已经离场（自己 discard 或被打飞了）。</li>
+     * </ul>
+     * <p>三者全为假才说明遇到了硬骨头：它要么把血量读数锁住、
+     * 要么把死亡判定接管了。此时才轮到超级攻击。</p>
+     */
+    public void attackOne(LivingEntity victim, DamageSource source) {
+        if (!ModConfig.isSwordAttackEndless.get()) {
+            return;
+        }
+
+        boolean resolved = victim.getHealth() <= 0.0F
+                || victim.isDeadOrDying()
+                || victim.isRemoved();
+
+        if (!resolved && ModConfig.killSuperAttack.get()) {
+            // ★ 超级攻击。由弱到强逐层加码，能停就停。
+            resolved = this.superAttack(victim, source);
+        }
+
+        if (resolved) {
+            // 判死完毕。先给它自然死亡的时间：客户端已经收到死亡事件与倒地姿态，
+            // 它自己走完就顺手清掉存档备份，走不完才由 VanillaKill 补刀。
+            VanillaKill.awaitRemoval(victim);
+        } else if (ModConfig.killVerify.get()) {
+            // 超级攻击被关掉 → 退回原来的跨 tick 回退管线。
+            // L2（走它自己的 hurt 入口）与 L3（借它自己的读写函数把血写成 0）
+            // 在接下来的 tick 里接手，具体策略见 KillFallback。
+            KillFallback.begin(victim, source, this::die);
+        }
     }
 
     /**
@@ -470,10 +504,31 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             return InteractionResultHolder.success(heldItem);
         }
         if (!level.isClientSide) {
-            if (isActive(heldItem, "infinity_sword_kill")) {
-                ToolUtils.aoeAttack(player, ModConfig.swordAttackRange.get(), ModConfig.swordRangeDamage.get(), true, ModConfig.isSwordAttackLightning.get());
+            // 杀戮模式：打所有生物（含动物）；普通模式：只打敌对生物。
+            // 这个区别与下面的开关无关，始终保留。
+            boolean killMode = isActive(heldItem, "infinity_sword_kill");
+
+            if (ModConfig.swordRightClickKill.get()) {
+                // ★ 右键共享左键攻击逻辑。
+                //
+                // 回调只对<b>非玩家生物</b>生效（这一点由 aoeAttack 保证：
+                // 它在 instanceof LivingEntity 分支里再排掉 Player）。
+                // 掉落物、弹射物、经验球仍然走 aoeAttack 自己的 discard / hurt 分支，
+                // 与开关关闭时逐字相同。
+                //
+                // 回调里先写伤害再判死，与左键的顺序一致：
+                // 左键是 hurt() → attackOne()，这里也是 hurt() → attackOne()。
+                ToolUtils.aoeAttack(player, ModConfig.swordAttackRange.get(), ModConfig.swordRangeDamage.get(),
+                        killMode, ModConfig.isSwordAttackLightning.get(),
+                        (victim, source) -> {
+                            this.hurt(victim, source, ModConfig.isSwordAttackEndless.get()
+                                    ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
+                            this.attackOne(victim, source);
+                        });
             } else {
-                ToolUtils.aoeAttack(player, ModConfig.swordAttackRange.get(), ModConfig.swordRangeDamage.get(), false, ModConfig.isSwordAttackLightning.get());
+                // 开关关闭：完全走原有逻辑，一行都不变。
+                ToolUtils.aoeAttack(player, ModConfig.swordAttackRange.get(), ModConfig.swordRangeDamage.get(),
+                        killMode, ModConfig.isSwordAttackLightning.get());
             }
             player.getCooldowns().addCooldown(heldItem.getItem(), 20);
         }

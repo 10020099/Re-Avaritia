@@ -166,6 +166,8 @@
   "config.avaritia.is_merge_matter_cluster.tooltip": "是否合并物质团",
   "config.avaritia.is_sword_attack_endless": "剑造成无限伤害",
   "config.avaritia.is_sword_attack_endless.tooltip": "右键是否造成无限伤害",
+  "config.avaritia.sword_right_click_kill": "右键共享左键攻击逻辑",
+  "config.avaritia.sword_right_click_kill.tooltip": "开启后，右键攻击范围内的生物会走与左键完全相同的结算（含超级攻击必杀）。玩家、掉落物与弹射物不受影响。默认关闭，避免误伤。",
   "config.avaritia.is_sword_attack_item_entity": "剑攻击掉落物",
   "config.avaritia.is_sword_attack_item_entity.tooltip": "在杀戮模式下是否攻击掉落物？",
   "config.avaritia.is_sword_attack_projectile": "剑攻击弹幕",
