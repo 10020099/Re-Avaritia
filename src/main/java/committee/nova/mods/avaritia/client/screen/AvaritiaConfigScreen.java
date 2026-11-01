@@ -407,9 +407,11 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.wardField.set(ModConfig.wardField.getDefault());
         ModConfig.wardKick.set(ModConfig.wardKick.getDefault());
         ModConfig.wardSuperDefense.set(ModConfig.wardSuperDefense.getDefault());
+        ModConfig.wardHold.set(ModConfig.wardHold.getDefault());
+        ModConfig.wardMobility.set(ModConfig.wardMobility.getDefault());
 
         // 恢复默认也是一次改动，同样要立刻刷新，否则要重启才生效
-        committee.nova.mods.avaritia.ward.InfinityWard.refresh();
+        refreshWards();
 
         // 击杀回退
         ModConfig.killVerify.set(ModConfig.killVerify.getDefault());
@@ -434,7 +436,7 @@ public class AvaritiaConfigScreen extends Screen {
                 // 那两个事件都不会触发 —— 结果是改了开关必须重启才生效。
                 v -> {
                     onValueChange.accept(v);
-                    committee.nova.mods.avaritia.ward.InfinityWard.refresh();
+                    refreshWards();
                 },
                 valueSupplier
         ));
@@ -676,8 +678,22 @@ public class AvaritiaConfigScreen extends Screen {
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
+    /** 刷新全部防护层的开关（界面改值后立刻生效，不依赖配置重载事件）。 */
+    private static void refreshWards() {
+        committee.nova.mods.avaritia.ward.InfinityWard.refresh();
+        committee.nova.mods.avaritia.ward.hold.HoldWard.refresh();
+        committee.nova.mods.avaritia.ward.mobility.MobilityWard.refresh();
+    }
+
     @Override
     public void onClose() {
+        // ★ 把界面里改过的值落盘：ForgeConfigSpec 的 set() 只改内存，
+        // 不 save 的话重启就回退（此前本项目一直缺这一步）。
+        try {
+            ModConfig.COMMON.save();
+        } catch (Throwable ignored) {
+            // 配置未加载时忽略
+        }
         minecraft.setScreen(parent);
     }
 
