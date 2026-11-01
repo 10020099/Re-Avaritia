@@ -1,0 +1,22 @@
+{
+  "replace": false,
+  "values": [
+    "avaritia:infinity_helmet",
+    "avaritia:infinity_chestplate",
+    "avaritia:infinity_pants",
+    "avaritia:infinity_boots",
+    "avaritia:infinity_sword",
+    "avaritia:infinity_shield",
+    "more_avaritia:infinity_head",
+    "more_avaritia:infinity_chestplate",
+    "more_avaritia:infinity_legs",
+    "more_avaritia:infinity_boots",
+    "more_avaritia:infinity_sword",
+    "more_avaritia:infinity_god_sword",
+    "more_avaritia:infinity_axe",
+    "more_avaritia:infinity_bow",
+    "more_avaritia:infinity_pickaxe",
+    "more_avaritia:infinity_shovel",
+    "more_avaritia:infinity_hoe"
+  ]
+}

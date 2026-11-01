@@ -301,6 +301,11 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.ward.super_defense.tooltip"),
                 ModConfig.wardSuperDefense::set, ModConfig.wardSuperDefense);
 
+        // ---- 防缴械（HoldWard）：拦截式，守住物品栏与饰品栏的写出口，连带掐断冷却 ----
+        addBooleanEntry("ward.hold", ModConfig.wardHold,
+                Component.translatable("config.avaritia.ward.hold.tooltip"),
+                ModConfig.wardHold::set, ModConfig.wardHold);
+
         // ---- 击杀回退（直写血量不生效时的后续手段）----
         addCategoryHeader("config.avaritia.category.kill_fallback");
 

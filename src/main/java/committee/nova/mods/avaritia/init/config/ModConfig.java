@@ -104,6 +104,8 @@ public class ModConfig {
     public static final ForgeConfigSpec.BooleanValue wardKick;
     /** 超级防御：提前占位对方的改写去重集合，让改写根本不发生。 */
     public static final ForgeConfigSpec.BooleanValue wardSuperDefense;
+    /** 防缴械：背包 / 装备 / 副手 / 饰品栏的写守卫 + 受保护玩家的冷却掐断（单一总闸）。 */
+    public static final ForgeConfigSpec.BooleanValue wardHold;
     /** 超级攻击：探测目标血量存储位置，直接写存储绕过它自己的伤害规则。 */
     public static final ForgeConfigSpec.BooleanValue killSuperAttack;
 
@@ -134,7 +136,8 @@ public class ModConfig {
                 case "full_lock" -> wardFullLock;
                 case "identity" -> wardIdentity;
                 case "kick" -> wardKick;
-            case "super_defense" -> wardSuperDefense;
+                case "super_defense" -> wardSuperDefense;
+                case "hold" -> wardHold;
                 default -> null;
             };
             return value == null ? null : value.get();
@@ -252,6 +255,8 @@ public class ModConfig {
         wardKick = buildBoolean(common, "config.avaritia.ward.kick", true, "config.avaritia.ward.kick.tooltip");
         wardSuperDefense = buildBoolean(common, "config.avaritia.ward.super_defense", true,
                 "config.avaritia.ward.super_defense.tooltip");
+        wardHold = buildBoolean(common, "config.avaritia.ward.hold", true,
+                "config.avaritia.ward.hold.tooltip");
         killSuperAttack = buildBoolean(common, "config.avaritia.kill_super_attack", true,
                 "config.avaritia.kill_super_attack.tooltip");
         common.pop();

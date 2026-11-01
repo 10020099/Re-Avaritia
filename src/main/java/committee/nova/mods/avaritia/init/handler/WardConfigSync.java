@@ -34,11 +34,13 @@ public final class WardConfigSync {
     @SubscribeEvent
     public static void onConfigLoading(ModConfigEvent.Loading event) {
         InfinityWard.refresh();
+        committee.nova.mods.avaritia.ward.hold.HoldWard.refresh();
     }
 
     /** 运行期重载（GUI 保存、{@code /reload}）。 */
     @SubscribeEvent
     public static void onConfigReloading(ModConfigEvent.Reloading event) {
         InfinityWard.refresh();
+        committee.nova.mods.avaritia.ward.hold.HoldWard.refresh();
     }
 }

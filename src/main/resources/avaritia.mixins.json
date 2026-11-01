@@ -32,7 +32,13 @@
     "InfinityEntityStorageMixin",
     "InfinityMoreAvaritiaMixin",
     "InfinityBuerMixin",
-    "ForgeHooksDeathMixin"
+    "ForgeHooksDeathMixin",
+    "HoldNonNullListMixin",
+    "HoldInventoryMixin",
+    "HoldClickContextMixin",
+    "HoldCooldownsMixin",
+    "HoldCooldownOwnerMixin",
+    "HoldCuriosMixin"
   ],
   "client": [
     "ItemRendererMixin",

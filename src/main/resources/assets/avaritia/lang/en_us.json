@@ -767,6 +767,8 @@
   "config.avaritia.ward.kick.tooltip": "Blocks disconnect / PlayerList.remove / raw disconnect packets. Server shutdown and voluntary logout always pass through.",
   "config.avaritia.ward.super_defense": "Super Defense",
   "config.avaritia.ward.super_defense.tooltip": "Cuts it off at the source: pre-fills the dedup sets used by bytecode rewriting implementations, so their rewrite step short-circuits. No rewrite means health reads, tick entry and death checks all stay vanilla, so no damage or death logic can take effect. Enabled by default; takes effect immediately.",
+  "config.avaritia.ward.hold": "Anti-Confiscation",
+  "config.avaritia.ward.hold.tooltip": "Interception-based anti-confiscation, single master switch: guards the write exits of the three inventory lists and the Curios slots — when the old value is an item from the avaritia:ward_protected tag (or a native Infinity item) and the write happens outside the player's click window, the clear/remove is rejected on the spot (field writes, reflective clears and API-based confiscation are all caught); item-cooldown writes for players carrying protected items are rejected as well. Mouse drags, crafting and anvil work are unaffected (player clicks pass through); Q-key drops are blocked (anti-loss). Scope is decided by the data-pack tag. Enabled by default.",
   "config.avaritia.kill_super_attack": "Super Attack",
   "config.avaritia.kill_super_attack.tooltip": "Empty the target's health in one hit, bypassing its per-hit cap and cooldown",
   "config.avaritia.kill_verify": "Kill Fallback: Verify",
