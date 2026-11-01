@@ -43,8 +43,7 @@
     "MobilityMotionMixin",
     "MobilityAttributeMixin",
     "MobilityAttributeOwnerMixin",
-    "MobilityAttributeMapAccessor",
-    "MobilityMoveCheckMixin"
+    "MobilityAttributeMapAccessor"
   ],
   "client": [
     "ItemRendererMixin",
