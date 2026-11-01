@@ -306,6 +306,11 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.ward.hold.tooltip"),
                 ModConfig.wardHold::set, ModConfig.wardHold);
 
+        // 结界机动（实验）：默认关闭，见配置注释
+        addBooleanEntry("ward.mobility", ModConfig.wardMobility,
+                Component.translatable("config.avaritia.ward.mobility.tooltip"),
+                ModConfig.wardMobility::set, ModConfig.wardMobility);
+
         // ---- 击杀回退（直写血量不生效时的后续手段）----
         addCategoryHeader("config.avaritia.category.kill_fallback");
 

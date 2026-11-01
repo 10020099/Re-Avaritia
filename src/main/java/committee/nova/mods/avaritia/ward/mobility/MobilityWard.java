@@ -1,6 +1,7 @@
 package committee.nova.mods.avaritia.ward.mobility;
 
-import committee.nova.mods.avaritia.ward.InfinityWard;
+import committee.nova.mods.avaritia.init.config.ModConfig;
+import committee.nova.mods.avaritia.ward.hold.HoldWard;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -12,7 +13,7 @@ import java.util.Collections;
 import java.util.Map;
 
 /**
- * 机动守卫（MobilityWard）—— 让穿齐<span>无尽四件套</span>的玩家在任何「持续场」里正常移动。
+ * 机动守卫（MobilityWard）—— 让穿齐无尽套的玩家在任何「持续场」里正常移动。
  *
  * <h2>为什么需要一层新的（FieldWard 为什么不够）</h2>
  * <p>{@code FieldWard} 已有坐标恢复 / 移速恢复能力，但它的<b>识别</b>依赖"每 tick 小额掉血"。
@@ -31,7 +32,11 @@ import java.util.Map;
  *       临时修正；缓慢药水（MULTIPLY_TOTAL）/ 重甲减移速（总值为正）不受影响。</li>
  * </ol>
  *
- * <p>开关：无（vc 拍板作为普通生效功能，不提供配置项）。</p>
+ * <h2>开关（vc 拍板：默认关闭）</h2>
+ * <p>这三层能解决"结界里动不了"，但会让服务端位置校验频繁打 {@code moved wrongly}
+ * （疾跑一卡一卡）。在更好的位置校验修复落地之前，本层<b>默认关闭</b>，
+ * 需要时在 O 键 GUI 或 {@code ward_switch.mobility} 里手动开启。
+ * 优先级：{@code -Davaritia.ward.mobility=true} &gt; 配置文件 &gt; 默认 false。</p>
  */
 public final class MobilityWard {
 
@@ -40,6 +45,49 @@ public final class MobilityWard {
 
     /** 坐标比较容差。 */
     private static final double EPS = 1.0E-6D;
+
+    private static boolean flag(String key, boolean def) {
+        String v = System.getProperty("avaritia.ward." + key);
+        if (v != null) {
+            return Boolean.parseBoolean(v.trim());
+        }
+        Boolean configured = ModConfig.wardSwitch(key);
+        if (configured != null) {
+            return configured;
+        }
+        return def;
+    }
+
+    /** 机动守卫总闸：默认 <b>关闭</b>（见类文档：开启后会因服务端位置校验出现疾跑卡顿）。 */
+    public static boolean MOBILITY = flag("mobility", false);
+
+    /** 配置加载 / 热重载后刷新（由 {@code WardConfigSync} 统一调用）。 */
+    public static void refresh() {
+        MOBILITY = flag("mobility", false);
+    }
+
+    /**
+     * 判定对象：<b>四件护甲全部受保护</b>（本体无尽件或 {@code avaritia:ward_protected} 标签，
+     * 本体 + more_avaritia 的"改"系列都算）。
+     */
+    public static boolean isProtectedPlayer(ServerPlayer player) {
+        if (player == null) {
+            return false;
+        }
+        net.minecraft.world.entity.player.Inventory inv;
+        try {
+            inv = player.getInventory();
+        } catch (Throwable ignored) {
+            return false;
+        }
+        if (inv == null) {
+            return false;
+        }
+        return HoldWard.isProtectedStack(inv.armor.get(0))
+                && HoldWard.isProtectedStack(inv.armor.get(1))
+                && HoldWard.isProtectedStack(inv.armor.get(2))
+                && HoldWard.isProtectedStack(inv.armor.get(3));
+    }
 
     /**
      * 刚被 B1 拦下回拉的玩家（同一调用栈内的 B2 跟随标记）。
@@ -60,7 +108,10 @@ public final class MobilityWard {
     public static boolean shouldBlockPullback(ServerPlayer player, double nx, double ny, double nz,
                                               double xo, double yo, double zo,
                                               double cx, double cy, double cz) {
-        if (!InfinityWard.hasFullSet(player)) {
+        if (!MOBILITY) {
+            return false;
+        }
+        if (!isProtectedPlayer(player)) {
             return false;
         }
         // 1) 新坐标必须精确等于「上一 tick 坐标」
@@ -82,6 +133,9 @@ public final class MobilityWard {
      * 只有同一调用栈里刚被 B1 拦过回拉的玩家才拦（同 tick 标记跟随）。
      */
     public static boolean shouldBlockZeroMotion(ServerPlayer player, double x, double y, double z) {
+        if (!MOBILITY) {
+            return false;
+        }
         if (x != 0.0D || y != 0.0D || z != 0.0D) {
             return false;
         }
@@ -90,7 +144,7 @@ public final class MobilityWard {
             return false;
         }
         PULLBACK_MARK.remove(); // 标记一次性消费
-        return InfinityWard.hasFullSet(player);
+        return isProtectedPlayer(player);
     }
 
     // ---------------------------------------------------------------- B3 属性
@@ -124,6 +178,9 @@ public final class MobilityWard {
      * 其它属性、其它运算、其它方向一律放行。</p>
      */
     public static boolean shouldBlockModifier(AttributeInstance instance, AttributeModifier modifier) {
+        if (!MOBILITY) {
+            return false;
+        }
         if (instance == null || modifier == null) {
             return false;
         }
@@ -142,6 +199,6 @@ public final class MobilityWard {
         }
         WeakReference<LivingEntity> ref = ATTRIBUTE_OWNERS.get(instance);
         LivingEntity owner = ref == null ? null : ref.get();
-        return owner instanceof ServerPlayer player && InfinityWard.hasFullSet(player);
+        return owner instanceof ServerPlayer player && isProtectedPlayer(player);
     }
 }

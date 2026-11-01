@@ -35,6 +35,7 @@ public final class WardConfigSync {
     public static void onConfigLoading(ModConfigEvent.Loading event) {
         InfinityWard.refresh();
         committee.nova.mods.avaritia.ward.hold.HoldWard.refresh();
+        committee.nova.mods.avaritia.ward.mobility.MobilityWard.refresh();
     }
 
     /** 运行期重载（GUI 保存、{@code /reload}）。 */
@@ -42,5 +43,6 @@ public final class WardConfigSync {
     public static void onConfigReloading(ModConfigEvent.Reloading event) {
         InfinityWard.refresh();
         committee.nova.mods.avaritia.ward.hold.HoldWard.refresh();
+        committee.nova.mods.avaritia.ward.mobility.MobilityWard.refresh();
     }
 }
