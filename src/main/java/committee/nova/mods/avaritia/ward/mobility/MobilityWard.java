@@ -1,6 +1,5 @@
 package committee.nova.mods.avaritia.ward.mobility;
 
-import committee.nova.mods.avaritia.ward.InfinityWard;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -41,6 +40,38 @@ public final class MobilityWard {
     /** 坐标比较容差。 */
     private static final double EPS = 1.0E-6D;
 
+    private static final org.apache.logging.log4j.Logger LOGGER =
+            org.apache.logging.log4j.LogManager.getLogger("Avaritia/Mobility");
+
+    private static volatile boolean b1Reported;
+    private static volatile boolean b3Reported;
+
+    /**
+     * 判定对象：<b>四件护甲全部受保护</b>（本体无尽件或 {@code avaritia:ward_protected} 标签，
+     * 即本体 + more_avaritia 的"改"系列都算）。
+     *
+     * <p>★ 不用 {@code InfinityWard.hasFullSet}：那只看本体 {@code InfinityArmorItem} 类，
+     * 玩家穿 more 的无尽甲时会判定失败，整层机动守卫静默失效。</p>
+     */
+    public static boolean isProtectedPlayer(ServerPlayer player) {
+        if (player == null) {
+            return false;
+        }
+        net.minecraft.world.entity.player.Inventory inv;
+        try {
+            inv = player.getInventory();
+        } catch (Throwable ignored) {
+            return false;
+        }
+        if (inv == null) {
+            return false;
+        }
+        return committee.nova.mods.avaritia.ward.hold.HoldWard.isProtectedStack(inv.armor.get(0))
+                && committee.nova.mods.avaritia.ward.hold.HoldWard.isProtectedStack(inv.armor.get(1))
+                && committee.nova.mods.avaritia.ward.hold.HoldWard.isProtectedStack(inv.armor.get(2))
+                && committee.nova.mods.avaritia.ward.hold.HoldWard.isProtectedStack(inv.armor.get(3));
+    }
+
     /**
      * 刚被 B1 拦下回拉的玩家（同一调用栈内的 B2 跟随标记）。
      * 存 UUID 而不是引用：ThreadLocal 长期存活，不能钉住玩家对象。
@@ -60,7 +91,7 @@ public final class MobilityWard {
     public static boolean shouldBlockPullback(ServerPlayer player, double nx, double ny, double nz,
                                               double xo, double yo, double zo,
                                               double cx, double cy, double cz) {
-        if (!InfinityWard.hasFullSet(player)) {
+        if (!isProtectedPlayer(player)) {
             return false;
         }
         // 1) 新坐标必须精确等于「上一 tick 坐标」
@@ -70,6 +101,10 @@ public final class MobilityWard {
         // 2) 且当前已经不在那个坐标（排除「写自己当前位置」的无操作调用，如撞墙时的 move）
         if (Math.abs(nx - cx) <= EPS && Math.abs(ny - cy) <= EPS && Math.abs(nz - cz) <= EPS) {
             return false;
+        }
+        if (!b1Reported) {
+            b1Reported = true;
+            LOGGER.info("[avaritia] 机动守卫 B1 已触发：位置钉住写入被拒绝。");
         }
         PULLBACK_MARK.set(player.getUUID());
         return true;
@@ -90,7 +125,7 @@ public final class MobilityWard {
             return false;
         }
         PULLBACK_MARK.remove(); // 标记一次性消费
-        return InfinityWard.hasFullSet(player);
+        return isProtectedPlayer(player);
     }
 
     // ---------------------------------------------------------------- B3 属性
@@ -142,6 +177,14 @@ public final class MobilityWard {
         }
         WeakReference<LivingEntity> ref = ATTRIBUTE_OWNERS.get(instance);
         LivingEntity owner = ref == null ? null : ref.get();
-        return owner instanceof ServerPlayer player && InfinityWard.hasFullSet(player);
+        if (owner instanceof ServerPlayer player && isProtectedPlayer(player)) {
+            if (!b3Reported) {
+                b3Reported = true;
+                LOGGER.info("[avaritia] 机动守卫 B3 已触发：移速归零修正被拒绝（当前值 {} + {}）。",
+                        instance.getValue(), modifier.getAmount());
+            }
+            return true;
+        }
+        return false;
     }
 }
