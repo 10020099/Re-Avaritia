@@ -33,7 +33,7 @@ import java.util.Map;
  * </ol>
  *
  * <h2>开关（vc 拍板：默认关闭）</h2>
- * <p>这三层能解决"结界里动不了"，但会让服务端位置校验频繁打 {@code moved wrongly}
+ * <p>这三层能解决"被外力固定在原地、动不了"的问题，但会让服务端位置校验频繁打 {@code moved wrongly}
  * （疾跑一卡一卡）。在更好的位置校验修复落地之前，本层<b>默认关闭</b>，
  * 需要时在 O 键 GUI 或 {@code ward_switch.mobility} 里手动开启。
  * 优先级：{@code -Davaritia.ward.mobility=true} &gt; 配置文件 &gt; 默认 false。</p>
