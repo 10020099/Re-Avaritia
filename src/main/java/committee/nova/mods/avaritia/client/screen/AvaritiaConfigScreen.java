@@ -311,6 +311,15 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.ward.mobility.tooltip"),
                 ModConfig.wardMobility::set, ModConfig.wardMobility);
 
+        // 防视角锁定 / 防锁定增强
+        addBooleanEntry("ward.aim", ModConfig.wardAim,
+                Component.translatable("config.avaritia.ward.aim.tooltip"),
+                ModConfig.wardAim::set, ModConfig.wardAim);
+
+        addBooleanEntry("ward.aim_camera", ModConfig.wardAimCamera,
+                Component.translatable("config.avaritia.ward.aim_camera.tooltip"),
+                ModConfig.wardAimCamera::set, ModConfig.wardAimCamera);
+
         // ---- 击杀回退（直写血量不生效时的后续手段）----
         addCategoryHeader("config.avaritia.category.kill_fallback");
 
@@ -409,6 +418,8 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.wardSuperDefense.set(ModConfig.wardSuperDefense.getDefault());
         ModConfig.wardHold.set(ModConfig.wardHold.getDefault());
         ModConfig.wardMobility.set(ModConfig.wardMobility.getDefault());
+        ModConfig.wardAim.set(ModConfig.wardAim.getDefault());
+        ModConfig.wardAimCamera.set(ModConfig.wardAimCamera.getDefault());
 
         // 恢复默认也是一次改动，同样要立刻刷新，否则要重启才生效
         refreshWards();
@@ -683,6 +694,7 @@ public class AvaritiaConfigScreen extends Screen {
         committee.nova.mods.avaritia.ward.InfinityWard.refresh();
         committee.nova.mods.avaritia.ward.hold.HoldWard.refresh();
         committee.nova.mods.avaritia.ward.mobility.MobilityWard.refresh();
+        committee.nova.mods.avaritia.ward.aim.AimWard.refresh();
     }
 
     @Override

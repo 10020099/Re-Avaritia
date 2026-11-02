@@ -108,6 +108,10 @@ public class ModConfig {
     public static final ForgeConfigSpec.BooleanValue wardHold;
     /** 结界机动（实验）：解除结界/牢笼内移动锁。默认关闭（会带来疾跑卡顿，见配置注释）。 */
     public static final ForgeConfigSpec.BooleanValue wardMobility;
+    /** 防视角锁定：外力不应替玩家转视角（客户端 + 服务端写守卫，含画面抖动/极端 FOV 抑制）。 */
+    public static final ForgeConfigSpec.BooleanValue wardAim;
+    /** 防锁定增强：相机层偏离校正（对付只改相机不改朝向字段的实现）。 */
+    public static final ForgeConfigSpec.BooleanValue wardAimCamera;
     /** 超级攻击：探测目标血量存储位置，直接写存储绕过它自己的伤害规则。 */
     public static final ForgeConfigSpec.BooleanValue killSuperAttack;
 
@@ -141,6 +145,8 @@ public class ModConfig {
                 case "super_defense" -> wardSuperDefense;
                 case "hold" -> wardHold;
                 case "mobility" -> wardMobility;
+                case "aim" -> wardAim;
+                case "aim_camera" -> wardAimCamera;
                 default -> null;
             };
             return value == null ? null : value.get();
@@ -262,6 +268,10 @@ public class ModConfig {
                 "config.avaritia.ward.hold.tooltip");
         wardMobility = buildBoolean(common, "config.avaritia.ward.mobility", false,
                 "config.avaritia.ward.mobility.tooltip");
+        wardAim = buildBoolean(common, "config.avaritia.ward.aim", true,
+                "config.avaritia.ward.aim.tooltip");
+        wardAimCamera = buildBoolean(common, "config.avaritia.ward.aim_camera", false,
+                "config.avaritia.ward.aim_camera.tooltip");
         killSuperAttack = buildBoolean(common, "config.avaritia.kill_super_attack", true,
                 "config.avaritia.kill_super_attack.tooltip");
         common.pop();

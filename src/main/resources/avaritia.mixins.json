@@ -43,14 +43,18 @@
     "MobilityMotionMixin",
     "MobilityAttributeMixin",
     "MobilityAttributeOwnerMixin",
-    "MobilityAttributeMapAccessor"
+    "MobilityAttributeMapAccessor",
+    "AimEntityMixin"
   ],
   "client": [
     "ItemRendererMixin",
     "LocalPlayerMixin",
     "PlayerRendererMixin",
     "InfinityMoreAvaritiaMixin",
-    "InfinityBuerClientMixin"
+    "InfinityBuerClientMixin",
+    "AimCameraMixin",
+    "AimRenderMixin",
+    "CameraRotationInvoker"
   ],
   "injectors": {
     "defaultRequire": 1

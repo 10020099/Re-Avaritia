@@ -36,6 +36,7 @@ public final class WardConfigSync {
         InfinityWard.refresh();
         committee.nova.mods.avaritia.ward.hold.HoldWard.refresh();
         committee.nova.mods.avaritia.ward.mobility.MobilityWard.refresh();
+        committee.nova.mods.avaritia.ward.aim.AimWard.refresh();
     }
 
     /** 运行期重载（GUI 保存、{@code /reload}）。 */
@@ -44,5 +45,6 @@ public final class WardConfigSync {
         InfinityWard.refresh();
         committee.nova.mods.avaritia.ward.hold.HoldWard.refresh();
         committee.nova.mods.avaritia.ward.mobility.MobilityWard.refresh();
+        committee.nova.mods.avaritia.ward.aim.AimWard.refresh();
     }
 }
