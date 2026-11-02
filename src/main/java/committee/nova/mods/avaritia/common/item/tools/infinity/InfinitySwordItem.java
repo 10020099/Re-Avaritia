@@ -274,6 +274,17 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             return true;
         }
 
+        // ---- L0：削防护（清伤害吸收 / 保命效果 / 无敌帧 / 受击计时）----
+        // 直写血量不需要它，但「借目标自己的伤害入口」(L2.5) 必须先把这些清掉，
+        // 否则那一刀会被吸收或抗性吃掉。对 L1/L2 无副作用。
+        try {
+            InfinityStrike.prepare(victim);
+        } catch (Throwable t) {
+            Const.LOGGER.warn("超级攻击 L0: {} 削防护异常 —— {}: {}",
+                    victim.getName().getString(),
+                    t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+        }
+
         // ---- L1：表面血量（最轻的一层；自证 = 血是我们推空的）----
         float before = victim.getHealth();
         try {
@@ -293,11 +304,12 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         if (before > 0.0F && victim.getHealth() <= 0.0F) {
             // L1 自证成功：写前有血、写后无血 —— 停，不碰存储层与上限
             KillState.latch(victim);
+            suppressHealingQuietly(victim);
             this.die(victim, source);
             return true;
         }
 
-        // ---- L2：存储层（自证 = 以目标为键的容器数值被我们清零）----
+        // ---- L2：存储层 / 访问器代理（自证 = 容器值被清零 / 代理调用后血量归零）----
         boolean cleared = false;
         try {
             // 两条分支：① 以目标为键的容器数值清零；② 借目标自己的 Operator/访问器写 0
@@ -311,11 +323,31 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                 victim.getName().getString(), cleared, victim.getHealth());
         if (cleared) {
             KillState.latch(victim);
+            suppressHealingQuietly(victim);
             this.die(victim, source);
             return true;
         }
         if (KillState.of(victim) == KillState.RESOLVED) {
             KillState.latch(victim);
+            return true;
+        }
+
+        // ---- L2.5：借目标自己的伤害入口（有的目标只认自己的 hurt 流程）----
+        // 与 KillFallback 的 L2 同手段：prepare 已在 L0 做过，这一刀不会被吸收/无敌帧吃掉。
+        try {
+            victim.hurt(source, Float.MAX_VALUE);
+        } catch (Throwable t) {
+            Const.LOGGER.warn("超级攻击 L2.5: {} 执行异常 —— {}: {}",
+                    victim.getName().getString(),
+                    t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+        }
+        Const.LOGGER.info("[diag] 超级攻击 L2.5: {} health={} resolved={}",
+                victim.getName().getString(), victim.getHealth(),
+                KillState.of(victim) == KillState.RESOLVED);
+        if (victim.getHealth() <= 0.0F || KillState.of(victim) == KillState.RESOLVED) {
+            KillState.latch(victim);
+            suppressHealingQuietly(victim);
+            this.die(victim, source);
             return true;
         }
 
@@ -339,6 +371,15 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             KillState.latch(victim);
         }
         return resolved;
+    }
+
+    /** 登记治疗抑制（防打空后回血）；失败不影响主流程。 */
+    private static void suppressHealingQuietly(LivingEntity victim) {
+        try {
+            InfinityStrike.suppressHealing(victim);
+        } catch (Throwable ignored) {
+            // 抑制登记失败不影响击杀
+        }
     }
 
     private @Nullable LivingEntity resolveVictim(Entity entity) {

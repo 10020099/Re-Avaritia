@@ -1,5 +1,6 @@
 package committee.nova.mods.avaritia.ward;
 
+import committee.nova.mods.avaritia.init.config.ModConfig;
 import net.minecraft.world.entity.LivingEntity;
 
 import java.lang.reflect.Field;
@@ -128,7 +129,11 @@ public final class StorageDrain {
         if (plan.probes().isEmpty() || plan.keys().isEmpty()) {
             return false;
         }
-        int budget = MAX_PROXY_ATTEMPTS;
+        // 预算沿用既有配置（killProxyMaxAttempts，0 = 禁用代理分支）
+        int budget = ModConfig.killProxyMaxAttempts.get();
+        if (budget <= 0) {
+            return false;
+        }
         for (KillFallback.Probe probe : plan.probes()) {
             Object holder;
             try {
@@ -165,9 +170,6 @@ public final class StorageDrain {
     }
 
     private static final Map<Class<?>, Plan> PROXY_CACHE = new ConcurrentHashMap<>();
-
-    /** 单次攻击最多试多少组合（防极端类里有超大 key 表）。 */
-    private static final int MAX_PROXY_ATTEMPTS = 512;
 
     /** 扫描一个类的全部 {@code Map} 字段（含父类链）。 */
     private static List<Candidate> scan(Class<?> type) {
