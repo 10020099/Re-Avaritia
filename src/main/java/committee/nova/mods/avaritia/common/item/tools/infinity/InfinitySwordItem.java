@@ -171,10 +171,10 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         }
 
         if (resolved) {
+            // 只记账，不补移除：死亡流程（含 Boss 的尾杀演出）由目标自己走。
+            // 需要强制移除的只有「血空了却完全不认死」的目标，那条路径由
+            // superAttack 的 finishNaturally 内部处理。
             KillState.latch(victim);
-            // 判死完毕。先给它自然死亡的时间：客户端已经收到死亡事件与倒地姿态，
-            // 它自己走完就顺手清掉存档备份，走不完才由 VanillaKill 补刀。
-            VanillaKill.awaitRemoval(victim);
         } else if (ModConfig.killVerify.get()) {
             // 超级攻击没解决 → 回落跨 tick 回退管线（L2 走它自己的 hurt 入口、
             // L3 借它自己的读写函数把血写成 0，具体策略见 KillFallback）。
@@ -267,9 +267,10 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         }
         if (before > 0.0F && victim.getHealth() <= 0.0F) {
             // L1 自证成功：写前有血、写后无血 —— 停，不碰存储层与上限
+            Const.LOGGER.info("超级攻击: {} 命中 L1（表面血量）", victim.getName().getString());
             KillState.latch(victim);
             suppressHealingQuietly(victim);
-            this.die(victim, source);
+            finishNaturally(victim, source);
             return true;
         }
 
@@ -284,9 +285,10 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                     t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
         }
         if (cleared) {
+            Const.LOGGER.info("超级攻击: {} 命中 L2（存储容器/访问器代理）", victim.getName().getString());
             KillState.latch(victim);
             suppressHealingQuietly(victim);
-            this.die(victim, source);
+            finishNaturally(victim, source);
             return true;
         }
         if (KillState.of(victim) == KillState.RESOLVED) {
@@ -304,9 +306,10 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                     t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
         }
         if (victim.getHealth() <= 0.0F || KillState.of(victim) == KillState.RESOLVED) {
+            Const.LOGGER.info("超级攻击: {} 命中 L2.5（借目标 hurt 入口）", victim.getName().getString());
             KillState.latch(victim);
             suppressHealingQuietly(victim);
-            this.die(victim, source);
+            finishNaturally(victim, source);
             return true;
         }
 
@@ -324,12 +327,50 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         }
 
         // ---- L4：兜底判死 + 结算（最后手段：前面都没解决才走到这里）----
+        Const.LOGGER.info("超级攻击: {} 走到 L4（兜底判死，前四层都没解决）", victim.getName().getString());
         this.die(victim, source);
+        try {
+            VanillaKill.awaitRemoval(victim);
+        } catch (Throwable ignored) {
+            // 补移除安排失败不影响本次击杀
+        }
         boolean resolved = KillState.of(victim) == KillState.RESOLVED;
         if (resolved) {
             KillState.latch(victim);
         }
         return resolved;
+    }
+
+    /**
+     * 血量已经打空之后的收尾 —— <b>优先让原版判死，不抢它的死亡流程</b>。
+     *
+     * <p>为什么不是直接 {@link #die}：{@code die()} 是我们自己的"判死 + 结算"，
+     * 会绕过目标原版的死亡管线；对带死亡演出（尾杀）的 Boss，那等于抢在演出前面
+     * 把死亡结算掉。这里改成先给它一次极小的 {@code hurt}——血量已经是 0，
+     * 原版 {@code hurt} 内部就会走到它自己的 {@code die}，演出该播就播。</p>
+     *
+     * <p>只有一种情况才用 {@code die()} 兜底：<b>血确实空了，但它既不进死亡流程、
+     * 也不认血量</b>（血量存在自定义容器里、原版判定完全不接管的目标）。
+     * 这类目标不强制判死就永远不死，而"纯打血量"的承诺要求它必须死。</p>
+     */
+    private void finishNaturally(LivingEntity victim, DamageSource source) {
+        try {
+            // 血量已 0，这一次微伤只是把原版判死流程推一下
+            victim.hurt(source, Float.MIN_VALUE);
+        } catch (Throwable ignored) {
+            // 目标拦截 hurt：交给下面的兜底判断
+        }
+        if (KillState.of(victim) == KillState.RESOLVED) {
+            // 它自己进了死亡流程（含死亡演出）→ 到此为止：不强制、不移除、不结算
+            return;
+        }
+        // 血空但不认死 → 强制判死兜底；这类目标通常还有防移除，补移除也一并安排
+        this.die(victim, source);
+        try {
+            VanillaKill.awaitRemoval(victim);
+        } catch (Throwable ignored) {
+            // 移除安排失败不影响本次击杀
+        }
     }
 
     /** 登记治疗抑制（防打空后回血）；失败不影响主流程。 */
