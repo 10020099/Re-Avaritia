@@ -109,6 +109,60 @@ public final class SuperAttack {
             return true;
         }
 
+        // ★ 最后一条路：血量可能根本不在原版槽里，而在目标自己的私有数值字段中。
+        //
+        // 这类实现覆写 getHealth() 用「上限 - 累加器」算血量，setHealth 只写槽、
+        // getHealth 不读槽，于是上面所有「写 0 再读回」全部无效（读回来永远满血）。
+        // 判据纯靠行为：假设 health = max - F，那么 F += health 之后 health 必然为 0；
+        // 先试「字段直接写 0」（字段就是血量本身），再试「累加当前血量」（减去型）。
+        return drainByNumericField(victim);
+    }
+
+    /**
+     * 按「行为判据」找出目标真正存血的私有数值字段，并把它修正到血量归零。
+     *
+     * <p>不读字段名、不读类名。对每个候选字段做两次尝试并观察 {@code getHealth()}
+     * 的响应，没反应就写回原值。字段枚举用 {@link ReflectAccess#numericFieldsOf}
+     * （已排除引擎与平台类，不会碰到 entityId / tickCount 这类状态）。</p>
+     *
+     * @return true 表示血量已被归零
+     */
+    private static boolean drainByNumericField(LivingEntity victim) {
+        if (!ReflectAccess.supportsNumericFields()) {
+            return false;
+        }
+        List<ReflectAccess.NumericField> fields = ReflectAccess.numericFieldsOf(victim.getClass());
+        if (fields.isEmpty()) {
+            return false;
+        }
+        for (ReflectAccess.NumericField field : fields) {
+            float before = victim.getHealth();
+            if (!Float.isFinite(before) || before <= 0.0F) {
+                return before <= 0.0F;
+            }
+            double original = field.get(victim);
+            if (Double.isNaN(original)) {
+                continue;
+            }
+
+            // ① 直接写 0：适用于「字段就是血量本身」
+            if (field.set(victim, 0.0D)) {
+                float after = victim.getHealth();
+                if (Float.isFinite(after) && after <= 0.0F) {
+                    return true;
+                }
+                field.set(victim, original); // 没反应 → 还原
+            }
+
+            // ② 累加当前血量：适用于「血量 = 上限 − 累加器」
+            if (field.set(victim, original + before)) {
+                float after = victim.getHealth();
+                if (Float.isFinite(after) && after <= 0.0F) {
+                    return true;
+                }
+                field.set(victim, original); // 没反应 → 还原
+            }
+        }
         return false;
     }
 
