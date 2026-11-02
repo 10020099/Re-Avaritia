@@ -165,9 +165,6 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         // 统一判定：是否已经在死亡流程（含死亡演出/锁存）
         boolean resolved = KillState.of(victim) == KillState.RESOLVED;
 
-        // ---- 临时诊断（定位用）：每次攻击打印一次判定原始值，每实体 40 tick 限流 ----
-        diagAttack(victim);
-
         if (!resolved && ModConfig.killSuperAttack.get()) {
             // ★ 超级攻击：严格分层，每层自证，成功即停
             resolved = this.superAttack(victim, source);
@@ -185,37 +182,7 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         }
     }
 
-    /** 诊断限流：每实体 40 tick 最多打印一次。 */
-    private static final java.util.Map<java.util.UUID, Long> DIAG_LAST = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /**
-     * 临时诊断（定位用，稳定后可删）：打印 {@link KillState} 的全部原始判据。
-     *
-     * <p>为的是回答"为什么打上去没反应"——是判定误报 {@code RESOLVED}（于是跳过超级攻击），
-     * 还是各层都没做成。日志带 {@code [diag]} 前缀，便于过滤。</p>
-     */
-    private void diagAttack(LivingEntity victim) {
-        try {
-            long now = victim.level().getGameTime();
-            Long last = DIAG_LAST.get(victim.getUUID());
-            if (last != null && now - last < 40L) {
-                return;
-            }
-            DIAG_LAST.put(victim.getUUID(), now);
-            Const.LOGGER.info("[diag] 攻击判定 {} class={} removed={} dead={} deadOrDying={} deathTime={} health={}/{} latched={}",
-                    victim.getName().getString(),
-                    victim.getClass().getName(),
-                    victim.isRemoved(),
-                    victim.dead,
-                    victim.isDeadOrDying(),
-                    victim.deathTime,
-                    victim.getHealth(),
-                    victim.getMaxHealth(),
-                    KillState.isLatched(victim));
-        } catch (Throwable ignored) {
-            // 诊断本身绝不能影响攻击
-        }
-    }
 
     /**
      * 超级攻击：一般攻击判定无效时的逐层加码。
@@ -294,9 +261,6 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                     victim.getName().getString(),
                     t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
         }
-        Const.LOGGER.info("[diag] 超级攻击 L1: {} before={} after={} resolved={}",
-                victim.getName().getString(), before, victim.getHealth(),
-                KillState.of(victim) == KillState.RESOLVED);
         if (KillState.of(victim) == KillState.RESOLVED) {
             KillState.latch(victim);
             return true;
@@ -319,8 +283,6 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                     victim.getName().getString(),
                     t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
         }
-        Const.LOGGER.info("[diag] 超级攻击 L2: {} cleared={} health={}",
-                victim.getName().getString(), cleared, victim.getHealth());
         if (cleared) {
             KillState.latch(victim);
             suppressHealingQuietly(victim);
@@ -341,9 +303,6 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                     victim.getName().getString(),
                     t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
         }
-        Const.LOGGER.info("[diag] 超级攻击 L2.5: {} health={} resolved={}",
-                victim.getName().getString(), victim.getHealth(),
-                KillState.of(victim) == KillState.RESOLVED);
         if (victim.getHealth() <= 0.0F || KillState.of(victim) == KillState.RESOLVED) {
             KillState.latch(victim);
             suppressHealingQuietly(victim);
