@@ -39,7 +39,7 @@ public enum KillState {
         if (victim == null) {
             return RESOLVED;
         }
-        if (victim.isRemoved() || victim.isDeadOrDying() || victim.dead || victim.deathTime > 0) {
+        if (victim.isRemoved()) {
             return RESOLVED;
         }
         Long until = LATCH.get(victim.getUUID());
@@ -49,6 +49,18 @@ public enum KillState {
                 return RESOLVED;
             }
             LATCH.remove(victim.getUUID());
+        }
+        // 死亡流程信号必须配"血量已空"才算解决：有些目标的 dead / deathTime 是常驻状态机，
+        // 光是它非零并不代表这一刀已经干掉（否则会误判成"已解决"而跳过全部攻击层）。
+        boolean dying = victim.dead || victim.isDeadOrDying() || victim.deathTime > 0;
+        if (dying) {
+            try {
+                if (victim.getHealth() <= 0.0F) {
+                    return RESOLVED;
+                }
+            } catch (Throwable ignored) {
+                return RESOLVED;
+            }
         }
         return CONTINUE;
     }

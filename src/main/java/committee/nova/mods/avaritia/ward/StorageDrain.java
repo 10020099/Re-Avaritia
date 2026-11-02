@@ -99,6 +99,76 @@ public final class StorageDrain {
         map.put(key, value);
     }
 
+    // ---------------------------------------------------------------- 访问器分支
+
+    /**
+     * 访问器分支 —— 「血量被编码在目标自己的 Operator / 访问器里」的形态。
+     *
+     * <p>典型命中点：目标类上有一个接口类型的字段（如 {@code public Operator health}），
+     * 接口只有唯一抽象方法且形参是 {@code Object[]}；调用
+     * {@code operator.operate(key, 0.0f)} 就能把编码存储里的值写掉，
+     * 其中 {@code key} 来自目标类上的 {@code String[]} 常量表（字段名编码）。</p>
+     *
+     * <p>探测完全复用 {@link KillFallback#findProbes} 与 {@link KillFallback#findKeys}
+     * （同一套字段表扫描 + SAM 判定 + String[] 收集），这里只负责「组合调用 + 读回验证」。</p>
+     *
+     * @return true = 某个 key 真的让 {@code getHealth()} 归零（自证成功）
+     */
+    public static boolean applyProxy(LivingEntity victim) {
+        if (victim == null) {
+            return false;
+        }
+        Plan plan;
+        try {
+            plan = PROXY_CACHE.computeIfAbsent(victim.getClass(), c -> new Plan(
+                    KillFallback.findProbes(c), KillFallback.findKeys(victim)));
+        } catch (Throwable ignored) {
+            return false;
+        }
+        if (plan.probes().isEmpty() || plan.keys().isEmpty()) {
+            return false;
+        }
+        int budget = MAX_PROXY_ATTEMPTS;
+        for (KillFallback.Probe probe : plan.probes()) {
+            Object holder;
+            try {
+                holder = probe.getter().invoke(victim);
+            } catch (Throwable ignored) {
+                continue;
+            }
+            if (holder == null) {
+                continue;
+            }
+            for (String key : plan.keys()) {
+                if (--budget < 0) {
+                    return false;
+                }
+                try {
+                    probe.call().invoke(holder, new Object[]{key, Float.valueOf(0.0F)});
+                } catch (Throwable ignored) {
+                    continue; // 参数形状不对 / 内部拒绝：换下一个
+                }
+                try {
+                    if (victim.getHealth() <= 0.0F) {
+                        return true; // 自证：调用之后血量真的归零了
+                    }
+                } catch (Throwable ignored) {
+                    return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 访问器方案缓存（类 → 探测结果）。 */
+    private record Plan(List<KillFallback.Probe> probes, List<String> keys) {
+    }
+
+    private static final Map<Class<?>, Plan> PROXY_CACHE = new ConcurrentHashMap<>();
+
+    /** 单次攻击最多试多少组合（防极端类里有超大 key 表）。 */
+    private static final int MAX_PROXY_ATTEMPTS = 512;
+
     /** 扫描一个类的全部 {@code Map} 字段（含父类链）。 */
     private static List<Candidate> scan(Class<?> type) {
         List<Candidate> out = new ArrayList<>(4);

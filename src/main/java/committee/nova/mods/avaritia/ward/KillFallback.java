@@ -225,10 +225,10 @@ public final class KillFallback {
     }
 
     /** 一对候选：读字段的句柄 + 调接口方法的句柄。 */
-    private record Probe(MethodHandle getter, MethodHandle call) {
+    record Probe(MethodHandle getter, MethodHandle call) {
     }
 
-    private static List<Probe> findProbes(Class<?> type) {
+    static List<Probe> findProbes(Class<?> type) {
         List<Probe> out = new ArrayList<>();
         ClassLoader loader = type.getClassLoader();
         for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -261,7 +261,7 @@ public final class KillFallback {
     }
 
     /** 取接口的唯一抽象方法句柄（只接受唯一形参为 {@code Object[]} 的）。 */
-    private static MethodHandle samHandle(Class<?> itf) {
+    static MethodHandle samHandle(Class<?> itf) {
         java.lang.reflect.Method found = null;
         java.lang.reflect.Method[] methods;
         try {
@@ -294,7 +294,7 @@ public final class KillFallback {
     }
 
     /** 收集同类（含父类）里的 {@code String[]} 字段，作为候选 key。 */
-    private static List<String> findKeys(LivingEntity victim) {
+    static List<String> findKeys(LivingEntity victim) {
         List<String> keys = new ArrayList<>();
         ClassLoader loader = victim.getClass().getClassLoader();
         for (Class<?> c = victim.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
