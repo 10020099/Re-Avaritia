@@ -12,6 +12,8 @@ import committee.nova.mods.avaritia.util.ToolUtils;
 import committee.nova.mods.avaritia.ward.InfinityStrike;
 import committee.nova.mods.avaritia.ward.KillFallback;
 import committee.nova.mods.avaritia.ward.KillSettlement;
+import committee.nova.mods.avaritia.ward.KillState;
+import committee.nova.mods.avaritia.ward.StorageDrain;
 import committee.nova.mods.avaritia.ward.VanillaKill;
 import committee.nova.mods.avaritia.ward.WardGuard;
 import net.minecraft.advancements.CriteriaTriggers;
@@ -145,37 +147,37 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
      * <p>必杀对玩家代价太大（联机时等于一键清场），所以玩家分支留在两个调用点
      * 各自处理，本方法只接受生物。调用方必须先把 {@code Player} 排除掉。</p>
      *
-     * <h3>判据为什么是三个</h3>
+     * <h3>判据（统一走 {@link KillState}）</h3>
      * <ul>
-     *   <li>{@code getHealth() <= 0}  —— 常规情况，血量被打空；</li>
-     *   <li>{@code isDeadOrDying()}  —— 目标承认自己死了（血量可能被读成别的值）；</li>
-     *   <li>{@code isRemoved()}      —— 已经离场（自己 discard 或被打飞了）。</li>
+     *   <li>{@code isRemoved()} —— 已经离场；</li>
+     *   <li>{@code dead} / {@code isDeadOrDying()} / {@code deathTime > 0} —— 目标承认自己在死亡流程
+     *       （<b>死亡动画与 Boss 尾杀演出都在此列</b>）；</li>
+     *   <li>以及<b>死亡锁存</b>：一旦判定过"已解决"，短时间内不再被血量回填骗回"没干掉"。</li>
      * </ul>
-     * <p>三者全为假才说明遇到了硬骨头：它要么把血量读数锁住、
-     * 要么把死亡判定接管了。此时才轮到超级攻击。</p>
+     * <p>以上都不成立才说明遇到了硬骨头：它要么把血量藏在别处、要么把死亡判定接管了。
+     * 此时才轮到超级攻击（严格分层、每层自证，见 {@link #superAttack}）。</p>
      */
     public void attackOne(LivingEntity victim, DamageSource source) {
         if (!ModConfig.isSwordAttackEndless.get()) {
             return;
         }
 
-        boolean resolved = victim.getHealth() <= 0.0F
-                || victim.isDeadOrDying()
-                || victim.isRemoved();
+        // 统一判定：是否已经在死亡流程（含死亡演出/锁存）
+        boolean resolved = KillState.of(victim) == KillState.RESOLVED;
 
         if (!resolved && ModConfig.killSuperAttack.get()) {
-            // ★ 超级攻击。由弱到强逐层加码，能停就停。
+            // ★ 超级攻击：严格分层，每层自证，成功即停
             resolved = this.superAttack(victim, source);
         }
 
         if (resolved) {
+            KillState.latch(victim);
             // 判死完毕。先给它自然死亡的时间：客户端已经收到死亡事件与倒地姿态，
             // 它自己走完就顺手清掉存档备份，走不完才由 VanillaKill 补刀。
             VanillaKill.awaitRemoval(victim);
         } else if (ModConfig.killVerify.get()) {
-            // 超级攻击被关掉 → 退回原来的跨 tick 回退管线。
-            // L2（走它自己的 hurt 入口）与 L3（借它自己的读写函数把血写成 0）
-            // 在接下来的 tick 里接手，具体策略见 KillFallback。
+            // 超级攻击没解决 → 回落跨 tick 回退管线（L2 走它自己的 hurt 入口、
+            // L3 借它自己的读写函数把血写成 0，具体策略见 KillFallback）。
             KillFallback.begin(victim, source, this::die);
         }
     }
@@ -183,76 +185,119 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
     /**
      * 超级攻击：一般攻击判定无效时的逐层加码。
      *
-     * <h3>层次为什么是这个顺序</h3>
-     * <p>每一层都比上一层「更重」——代价更大、副作用更多、越难撤销。
-     * 所以严格按「能停就停」的顺序排列：</p>
+     * <h3>严格分层：每层自证，成功即停</h3>
+     * <p>每层执行后都要回答「<b>我这一层到底做成没有</b>」——判据是<b>本地读写闭环</b>
+     * （写前读一次、写后再读一次），不是去猜目标的状态：</p>
      *
      * <table border="1">
-     *   <tr><th>层</th><th>手段</th><th>代价</th><th>什么时候不需要往下走</th></tr>
+     *   <tr><th>层</th><th>手段</th><th>自证（做成没有）</th><th>成功之后</th></tr>
      *   <tr>
      *     <td>L1</td>
-     *     <td>{@link SuperAttack#execute}：只推血量数字<br>
-     *         （归零配额闸门 + 反复写 0）</td>
-     *     <td>只碰当前血量，不动属性、不动上限</td>
-     *     <td>血量真的归零了</td>
+     *     <td>{@link SuperAttack#execute}：归零配额闸门 + 反复写 0</td>
+     *     <td>{@code before > 0 && after <= 0}（血是我们推空的）</td>
+     *     <td><b>停</b>：不碰存储层、不动上限</td>
      *   </tr>
      *   <tr>
      *     <td>L2</td>
-     *     <td>{@link InfinityStrike#execute}：压上限 + 归零 + 治疗抑制</td>
-     *     <td><b>会把 {@code MAX_HEALTH} 的 baseValue 写成 0</b>，
-     *         那是永久改动，救不回来</td>
-     *     <td>L1 已归零，不需要动上限</td>
+     *     <td>{@link StorageDrain#apply}：把「以目标为键的容器数值」清零<br>
+     *         （真实血量存在 {@code Map<Entity, Float>} 这类容器里的目标）</td>
+     *     <td>容器值确实从 {@code > 0} 变成 {@code 0}</td>
+     *     <td><b>停</b>：不动上限</td>
      *   </tr>
      *   <tr>
      *     <td>L3</td>
-     *     <td>{@link #die}：判死 + 结算<br>
-     *         （掉落 / 归属 / 经验 / 补跑子类后处理）</td>
-     *     <td>绕过目标自己的死亡判定；之后还要靠
-     *         {@link VanillaKill} 补移除</td>
-     *     <td>—（最后一层，无论如何都执行）</td>
+     *     <td>{@link InfinityStrike#execute}：压上限 + 治疗抑制</td>
+     *     <td>只算"辅助成功"，<b>不产生"解决"</b></td>
+     *     <td>继续 L4</td>
+     *   </tr>
+     *   <tr>
+     *     <td>L4</td>
+     *     <td>{@link #die}：判死 + 结算</td>
+     *     <td>{@link KillState#of} == RESOLVED</td>
+     *     <td>返回真实结果</td>
      *   </tr>
      * </table>
      *
-     * <h3>为什么 L2 必须能被跳过</h3>
-     * <p>压上限是有真实代价的。有一类实现会把「累计受伤」这类累加器在反序列化时
-     * 按 {@code clamp(value, 0, getMaxHealth())} 夹一遍；上限被压成 0 之后，
-     * 存档里那个大数会被夹回 0。表现就是「死亡状态被保存、下次加载时血量回满、
-     * 人卡在原地不消失」。</p>
+     * <h3>为什么每层前后都要判一次</h3>
+     * <p>目标可能<b>自己</b>在死亡流程里（例如死亡演出/尾杀阶段），此时任何后续层都可能打断它。
+     * 所以每层之前先查 {@link KillState#of}，一旦 {@code RESOLVED} 立即停手；
+     * 判过一次解决就 {@link KillState#latch 锁存}，避免演出期间血量回填被误判成"没干掉"。</p>
      *
-     * <p>所以只要 L1 已经把血量推到 0，就绝不去碰上限。</p>
+     * <h3>为什么 L3（压上限）不产生"解决"</h3>
+     * <p>压上限是有真实代价的：有一类实现会把「累计受伤」这类累加器在反序列化时按
+     * {@code clamp(value, 0, getMaxHealth())} 夹一遍；上限被压成 0 之后，存档里那个大数会被夹回 0，
+     * 表现是「死亡状态被保存、下次加载时血量回满、人卡在原地不消失」。
+     * 所以它只做辅助，真正的"解决"只认 L1/L2 的血量自证与 L4 的判死结果。</p>
      *
-     * @return 恒为 true：L3 无论如何都会执行，调用方据此进入移除流程
+     * @return 真实结果：{@code true} 表示已经解决（调用方据此进入移除流程），
+     *         {@code false} 表示各层都没做成（调用方会回落到跨 tick 的 {@link KillFallback}）
      */
     private boolean superAttack(LivingEntity victim, DamageSource source) {
-        // ---- L1：只推血量数字。最轻的一层。 ----
-        boolean drained;
+        // PreCheck：目标已经进了死亡流程（含死亡演出/锁存）→ 一层都不执行
+        if (KillState.of(victim) == KillState.RESOLVED) {
+            KillState.latch(victim);
+            return true;
+        }
+
+        // ---- L1：表面血量（最轻的一层；自证 = 血是我们推空的）----
+        float before = victim.getHealth();
         try {
-            drained = committee.nova.mods.avaritia.ward.SuperAttack.execute(victim);
+            committee.nova.mods.avaritia.ward.SuperAttack.execute(victim);
         } catch (Throwable t) {
             Const.LOGGER.warn("超级攻击 L1: {} 执行异常 —— {}: {}",
                     victim.getName().getString(),
                     t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
-            drained = false;
+        }
+        if (KillState.of(victim) == KillState.RESOLVED) {
+            KillState.latch(victim);
+            return true;
+        }
+        if (before > 0.0F && victim.getHealth() <= 0.0F) {
+            // L1 自证成功：写前有血、写后无血 —— 停，不碰存储层与上限
+            KillState.latch(victim);
+            this.die(victim, source);
+            return true;
         }
 
-        // ---- L2：血量还没归零，才值得动上限。 ----
-        if (!drained) {
-            try {
-                InfinityStrike.execute(victim);
-            } catch (Throwable t) {
-                Const.LOGGER.warn("超级攻击 L2: {} 执行异常 —— {}: {}",
-                        victim.getName().getString(),
-                        t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
-            }
+        // ---- L2：存储层（自证 = 以目标为键的容器数值被我们清零）----
+        boolean cleared = false;
+        try {
+            cleared = StorageDrain.apply(victim);
+        } catch (Throwable t) {
+            Const.LOGGER.warn("超级攻击 L2: {} 执行异常 —— {}: {}",
+                    victim.getName().getString(),
+                    t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+        }
+        if (cleared) {
+            KillState.latch(victim);
+            this.die(victim, source);
+            return true;
+        }
+        if (KillState.of(victim) == KillState.RESOLVED) {
+            KillState.latch(victim);
+            return true;
         }
 
-        // ---- L3：判死 + 结算。最后一层。 ----
-        //
-        // 不能因为 L1「返回了 true」就认为目标认账：有的目标血量读数是假的
-        // （硬下限 1.0），{@code getHealth() <= 0} 永远不成立，但它也永远不会自己死。
-        // 所以这一层无条件执行——它是「让它死完」的保证，不是「让它死」的尝试。
+        // ---- L3：压上限（辅助层；压上限本身不算"干掉"，不产生解决）----
+        try {
+            InfinityStrike.execute(victim);
+        } catch (Throwable t) {
+            Const.LOGGER.warn("超级攻击 L3: {} 执行异常 —— {}: {}",
+                    victim.getName().getString(),
+                    t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+        }
+        if (KillState.of(victim) == KillState.RESOLVED) {
+            KillState.latch(victim);
+            return true;
+        }
+
+        // ---- L4：兜底判死 + 结算（最后手段：前面都没解决才走到这里）----
         this.die(victim, source);
-        return true;
+        boolean resolved = KillState.of(victim) == KillState.RESOLVED;
+        if (resolved) {
+            KillState.latch(victim);
+        }
+        return resolved;
     }
 
     private @Nullable LivingEntity resolveVictim(Entity entity) {
