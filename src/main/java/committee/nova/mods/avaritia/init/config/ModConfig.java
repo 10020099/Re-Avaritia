@@ -81,69 +81,43 @@ public class ModConfig {
     /** 百分比模式下的每次回血比例。 */
     public static final ForgeConfigSpec.DoubleValue wardRegenPercent;
 
-    // ---- 无尽套防护：机制开关（一一对应 InfinityWard 的 flag key） ----
+    // ---- 无尽套防护：机制开关 ----
     /**
-     * <p>这一组是<b>防护链各层</b>的独立闸门。默认全开；分层暴露的目的是让出问题时
-     * 能二分定位是哪一层在起作用。</p>
+     * <p>对外只暴露 4 个开关：<b>超级防御</b>（总管，整合全部防御分层）、
+     * <b>防位置锁定</b>、<b>防视角锁定</b>、<b>防视角锁定进阶</b>。
+     * 其余分层（血量 / 地板 / 清除 / 读数 / 领域 / 死亡态 / 掉落 / die 入口 / 上限 /
+     * 权威 / 满血锁 / 身份 / 防踢 / 防缴械 / 客户端死亡界面 / 客户端修复 / 重生拦截 /
+     * 效果 / 环境 / NBT / 能力 / kill 入口 / hurt 硬拦截 / 维度过渡 / 字节码守卫）
+     * 全部跟随超级防御，配置文件里不再一一列出。</p>
      *
-     * <p>优先级：JVM 参数 {@code -Davaritia.ward.&lt;key&gt;=false} &gt; 本配置文件 &gt; 默认值。
-     * JVM 参数最高，是为了在不改配置文件的前提下做临时对照实验。</p>
+     * <p>优先级：JVM 参数 {@code -Davaritia.ward.<key>=false} &gt; 本配置文件 &gt; 默认值。
+     * JVM 参数最高，是为了在不改配置文件的前提下做临时对照实验（每个分层仍可单独覆盖）。</p>
      */
-    public static final ForgeConfigSpec.BooleanValue wardHealth;
-    public static final ForgeConfigSpec.BooleanValue wardFloor;
-    public static final ForgeConfigSpec.BooleanValue wardErasure;
-    public static final ForgeConfigSpec.BooleanValue wardRead;
-    public static final ForgeConfigSpec.BooleanValue wardField;
-    public static final ForgeConfigSpec.BooleanValue wardDying;
-    public static final ForgeConfigSpec.BooleanValue wardDrop;
-    public static final ForgeConfigSpec.BooleanValue wardDie;
-    public static final ForgeConfigSpec.BooleanValue wardMaxHealth;
-    public static final ForgeConfigSpec.BooleanValue wardAuthority;
-    public static final ForgeConfigSpec.BooleanValue wardFullLock;
-    public static final ForgeConfigSpec.BooleanValue wardIdentity;
-    public static final ForgeConfigSpec.BooleanValue wardKick;
-    /** 超级防御：提前占位对方的改写去重集合，让改写根本不发生。 */
     public static final ForgeConfigSpec.BooleanValue wardSuperDefense;
-    /** 防缴械：背包 / 装备 / 副手 / 饰品栏的写守卫 + 受保护玩家的冷却掐断（单一总闸）。 */
-    public static final ForgeConfigSpec.BooleanValue wardHold;
-    /** 结界机动（实验）：解除结界/牢笼内移动锁。默认关闭（会带来疾跑卡顿，见配置注释）。 */
+    /** 防位置锁定：防止外力把你固定在原地（位置回拉 / 速度清零 / 移速归零 / 非法位置 / 安全点回传）。默认关闭。 */
     public static final ForgeConfigSpec.BooleanValue wardMobility;
     /** 防视角锁定：外力不应替玩家转视角（客户端 + 服务端写守卫，含画面抖动/极端 FOV 抑制）。 */
     public static final ForgeConfigSpec.BooleanValue wardAim;
-    /** 防锁定增强：相机层偏离校正（对付只改相机不改朝向字段的实现）。 */
+    /** 防视角锁定进阶：相机层偏离校正（对付只改相机不改朝向字段的实现）。 */
     public static final ForgeConfigSpec.BooleanValue wardAimCamera;
     /** 超级攻击：探测目标血量存储位置，直接写存储绕过它自己的伤害规则。 */
     public static final ForgeConfigSpec.BooleanValue killSuperAttack;
 
     /**
-     * 供 {@code InfinityWard} 读取某个机制开关。
+     * 供 {@code InfinityWard} 等读取某个开关。
      *
      * <p>分层的意义：{@code InfinityWard} 在类初始化时就会读开关，而那时本配置
      * <b>还没加载</b>。{@code ForgeConfigSpec} 的取值在未加载时会抛异常，
      * 所以这里统一 try-catch，拿不到就返回 {@code null} 表示「还不知道」，
      * 由调用方回落到默认值，等配置加载完成后再 {@code InfinityWard.refresh()} 一次。</p>
      *
-     * @param key {@code InfinityWard} 的 flag key
+     * @param key 开关 key（{@code super_defense} / {@code mobility} / {@code aim} / {@code aim_camera}）
      * @return 配置值；未加载或 key 未知时返回 {@code null}
      */
     public static Boolean wardSwitch(String key) {
         try {
             ForgeConfigSpec.BooleanValue value = switch (key) {
-                case "health" -> wardHealth;
-                case "floor" -> wardFloor;
-                case "erasure" -> wardErasure;
-                case "read" -> wardRead;
-                case "field" -> wardField;
-                case "dying" -> wardDying;
-                case "drop" -> wardDrop;
-                case "die" -> wardDie;
-                case "maxhealth" -> wardMaxHealth;
-                case "authority" -> wardAuthority;
-                case "full_lock" -> wardFullLock;
-                case "identity" -> wardIdentity;
-                case "kick" -> wardKick;
                 case "super_defense" -> wardSuperDefense;
-                case "hold" -> wardHold;
                 case "mobility" -> wardMobility;
                 case "aim" -> wardAim;
                 case "aim_camera" -> wardAimCamera;
@@ -247,25 +221,10 @@ public class ModConfig {
         wardRegenPercent = buildDouble(common, "config.avaritia.ward_regen_percent", 5.0, 0.1, 100.0,
                 "config.avaritia.ward_regen_percent.tooltip");
         common.pop();
-        // 机制开关：防护链各层的独立闸门（一一对应 InfinityWard 的 flag key）
+        // 机制开关：超级防御（总管）+ 三个独立开关
         common.push("ward_switch");
-        wardHealth = buildBoolean(common, "config.avaritia.ward.health", true, "config.avaritia.ward.health.tooltip");
-        wardFloor = buildBoolean(common, "config.avaritia.ward.floor", true, "config.avaritia.ward.floor.tooltip");
-        wardAuthority = buildBoolean(common, "config.avaritia.ward.authority", true, "config.avaritia.ward.authority.tooltip");
-        wardFullLock = buildBoolean(common, "config.avaritia.ward.full_lock", true, "config.avaritia.ward.full_lock.tooltip");
-        wardMaxHealth = buildBoolean(common, "config.avaritia.ward.maxhealth", true, "config.avaritia.ward.maxhealth.tooltip");
-        wardRead = buildBoolean(common, "config.avaritia.ward.read", true, "config.avaritia.ward.read.tooltip");
-        wardDying = buildBoolean(common, "config.avaritia.ward.dying", true, "config.avaritia.ward.dying.tooltip");
-        wardDie = buildBoolean(common, "config.avaritia.ward.die", true, "config.avaritia.ward.die.tooltip");
-        wardDrop = buildBoolean(common, "config.avaritia.ward.drop", true, "config.avaritia.ward.drop.tooltip");
-        wardErasure = buildBoolean(common, "config.avaritia.ward.erasure", true, "config.avaritia.ward.erasure.tooltip");
-        wardIdentity = buildBoolean(common, "config.avaritia.ward.identity", true, "config.avaritia.ward.identity.tooltip");
-        wardField = buildBoolean(common, "config.avaritia.ward.field", true, "config.avaritia.ward.field.tooltip");
-        wardKick = buildBoolean(common, "config.avaritia.ward.kick", true, "config.avaritia.ward.kick.tooltip");
         wardSuperDefense = buildBoolean(common, "config.avaritia.ward.super_defense", true,
                 "config.avaritia.ward.super_defense.tooltip");
-        wardHold = buildBoolean(common, "config.avaritia.ward.hold", true,
-                "config.avaritia.ward.hold.tooltip");
         wardMobility = buildBoolean(common, "config.avaritia.ward.mobility", false,
                 "config.avaritia.ward.mobility.tooltip");
         wardAim = buildBoolean(common, "config.avaritia.ward.aim", true,

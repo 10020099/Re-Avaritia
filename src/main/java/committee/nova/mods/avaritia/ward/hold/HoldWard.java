@@ -65,12 +65,19 @@ public final class HoldWard {
         return def;
     }
 
-    /** 防缴械总闸：背包三表 + 饰品栏写守卫 + 受保护玩家冷却掐断，一关全关。 */
-    public static boolean HOLD = flag("hold", true);
+    /**
+     * 防缴械总闸：背包三表 + 饰品栏写守卫 + 受保护玩家冷却掐断，一关全关。
+     *
+     * <p>取值跟随 {@code InfinityWard.HOLD_WARD}（超级防御分组内的一层）：
+     * {@code -Davaritia.ward.hold=false} &gt; 超级防御总闸。配置加载 / 重载后
+     * 由 {@code WardConfigSync} → {@code InfinityWard.refresh()} 统一刷新，
+     * 这里再同步一次。</p>
+     */
+    public static boolean HOLD = committee.nova.mods.avaritia.ward.InfinityWard.HOLD_WARD;
 
     /** 配置加载 / 热重载后刷新（由 {@code WardConfigSync} 统一调用）。 */
     public static void refresh() {
-        HOLD = flag("hold", true);
+        HOLD = committee.nova.mods.avaritia.ward.InfinityWard.HOLD_WARD;
     }
 
     private static final org.apache.logging.log4j.Logger LOGGER =

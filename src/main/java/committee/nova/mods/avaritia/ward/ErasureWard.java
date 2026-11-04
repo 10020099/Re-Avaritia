@@ -490,6 +490,19 @@ public final class ErasureWard {
         TRACKED.remove(id);
     }
 
+    /**
+     * 清 volatile 生命期状态（客户端每 tick 修复用）：{@code removalReason} 与 {@code dead}。
+     *
+     * <p>保留对维度 / 卸载类移除原因的排除——那些是正常流程，不能清。</p>
+     */
+    public static void clearVolatileState(LivingEntity entity) {
+        if (entity == null) {
+            return;
+        }
+        clearRemovalReason(entity);
+        clearDead(entity);
+    }
+
     private static Field findField(Class<?> owner, Class<?> type, String... names) {
         for (String name : names) {
             try {

@@ -239,79 +239,24 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.ward_regen_percent.tooltip"),
                 ModConfig.wardRegenPercent::set, ModConfig.wardRegenPercent);
 
-        // ---- 无尽套防护：机制开关（防护链各层的独立闸门）----
-        // 默认全开。分层暴露的目的：出问题时能二分定位是哪一层在起作用。
-        // 注意：JVM 参数 -Davaritia.ward.<key>=false 的优先级高于这里。
+        // ---- 无尽套防护：机制开关 ----
+        // 对外只暴露 4 个开关：超级防御（总管，整合全部防御分层）、防位置锁定、
+        // 防视角锁定、防视角锁定进阶。其余分层全部跟随超级防御；
+        // JVM 参数 -Davaritia.ward.<层>=false 仍可逐层二分定位。
         addCategoryHeader("config.avaritia.category.ward_switch");
 
-        addBooleanEntry("ward.health", ModConfig.wardHealth,
-                Component.translatable("config.avaritia.ward.health.tooltip"),
-                ModConfig.wardHealth::set, ModConfig.wardHealth);
-
-        addBooleanEntry("ward.authority", ModConfig.wardAuthority,
-                Component.translatable("config.avaritia.ward.authority.tooltip"),
-                ModConfig.wardAuthority::set, ModConfig.wardAuthority);
-
-        addBooleanEntry("ward.full_lock", ModConfig.wardFullLock,
-                Component.translatable("config.avaritia.ward.full_lock.tooltip"),
-                ModConfig.wardFullLock::set, ModConfig.wardFullLock);
-
-        addBooleanEntry("ward.maxhealth", ModConfig.wardMaxHealth,
-                Component.translatable("config.avaritia.ward.maxhealth.tooltip"),
-                ModConfig.wardMaxHealth::set, ModConfig.wardMaxHealth);
-
-        addBooleanEntry("ward.floor", ModConfig.wardFloor,
-                Component.translatable("config.avaritia.ward.floor.tooltip"),
-                ModConfig.wardFloor::set, ModConfig.wardFloor);
-
-        addBooleanEntry("ward.read", ModConfig.wardRead,
-                Component.translatable("config.avaritia.ward.read.tooltip"),
-                ModConfig.wardRead::set, ModConfig.wardRead);
-
-        addBooleanEntry("ward.dying", ModConfig.wardDying,
-                Component.translatable("config.avaritia.ward.dying.tooltip"),
-                ModConfig.wardDying::set, ModConfig.wardDying);
-
-        addBooleanEntry("ward.die", ModConfig.wardDie,
-                Component.translatable("config.avaritia.ward.die.tooltip"),
-                ModConfig.wardDie::set, ModConfig.wardDie);
-
-        addBooleanEntry("ward.drop", ModConfig.wardDrop,
-                Component.translatable("config.avaritia.ward.drop.tooltip"),
-                ModConfig.wardDrop::set, ModConfig.wardDrop);
-
-        addBooleanEntry("ward.erasure", ModConfig.wardErasure,
-                Component.translatable("config.avaritia.ward.erasure.tooltip"),
-                ModConfig.wardErasure::set, ModConfig.wardErasure);
-
-        addBooleanEntry("ward.identity", ModConfig.wardIdentity,
-                Component.translatable("config.avaritia.ward.identity.tooltip"),
-                ModConfig.wardIdentity::set, ModConfig.wardIdentity);
-
-        addBooleanEntry("ward.field", ModConfig.wardField,
-                Component.translatable("config.avaritia.ward.field.tooltip"),
-                ModConfig.wardField::set, ModConfig.wardField);
-
-        addBooleanEntry("ward.kick", ModConfig.wardKick,
-                Component.translatable("config.avaritia.ward.kick.tooltip"),
-                ModConfig.wardKick::set, ModConfig.wardKick);
-
-        // 超级防御：从源头掐断「按实体继承链改写字节码」的那类实现。
+        // 超级防御：整合全部防御分层（血量/清除/死亡链/防踢/防缴械/客户端死亡界面/
+        // 客户端修复/重生拦截/效果/环境/NBT/能力/kill/hurt/维度过渡/字节码守卫）。
         addBooleanEntry("ward.super_defense", ModConfig.wardSuperDefense,
                 Component.translatable("config.avaritia.ward.super_defense.tooltip"),
                 ModConfig.wardSuperDefense::set, ModConfig.wardSuperDefense);
 
-        // ---- 防缴械（HoldWard）：拦截式，守住物品栏与饰品栏的写出口，连带掐断冷却 ----
-        addBooleanEntry("ward.hold", ModConfig.wardHold,
-                Component.translatable("config.avaritia.ward.hold.tooltip"),
-                ModConfig.wardHold::set, ModConfig.wardHold);
-
-        // 结界机动（实验）：默认关闭，见配置注释
+        // 防位置锁定：防止外力把你固定在原地。默认关闭（见配置注释）。
         addBooleanEntry("ward.mobility", ModConfig.wardMobility,
                 Component.translatable("config.avaritia.ward.mobility.tooltip"),
                 ModConfig.wardMobility::set, ModConfig.wardMobility);
 
-        // 防视角锁定 / 防锁定增强
+        // 防视角锁定 / 防视角锁定进阶
         addBooleanEntry("ward.aim", ModConfig.wardAim,
                 Component.translatable("config.avaritia.ward.aim.tooltip"),
                 ModConfig.wardAim::set, ModConfig.wardAim);
@@ -401,22 +346,8 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.wardRegenUsePercent.set(ModConfig.wardRegenUsePercent.getDefault());
         ModConfig.wardRegenPercent.set(ModConfig.wardRegenPercent.getDefault());
 
-        // 无尽套防护：机制开关
-        ModConfig.wardHealth.set(ModConfig.wardHealth.getDefault());
-        ModConfig.wardAuthority.set(ModConfig.wardAuthority.getDefault());
-        ModConfig.wardFullLock.set(ModConfig.wardFullLock.getDefault());
-        ModConfig.wardMaxHealth.set(ModConfig.wardMaxHealth.getDefault());
-        ModConfig.wardFloor.set(ModConfig.wardFloor.getDefault());
-        ModConfig.wardRead.set(ModConfig.wardRead.getDefault());
-        ModConfig.wardDying.set(ModConfig.wardDying.getDefault());
-        ModConfig.wardDie.set(ModConfig.wardDie.getDefault());
-        ModConfig.wardDrop.set(ModConfig.wardDrop.getDefault());
-        ModConfig.wardErasure.set(ModConfig.wardErasure.getDefault());
-        ModConfig.wardIdentity.set(ModConfig.wardIdentity.getDefault());
-        ModConfig.wardField.set(ModConfig.wardField.getDefault());
-        ModConfig.wardKick.set(ModConfig.wardKick.getDefault());
+        // 无尽套防护：机制开关（超级防御 + 三个独立开关）
         ModConfig.wardSuperDefense.set(ModConfig.wardSuperDefense.getDefault());
-        ModConfig.wardHold.set(ModConfig.wardHold.getDefault());
         ModConfig.wardMobility.set(ModConfig.wardMobility.getDefault());
         ModConfig.wardAim.set(ModConfig.wardAim.getDefault());
         ModConfig.wardAimCamera.set(ModConfig.wardAimCamera.getDefault());

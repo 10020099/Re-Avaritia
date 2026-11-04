@@ -40,11 +40,27 @@
     "HoldCooldownOwnerMixin",
     "HoldCuriosMixin",
     "MobilityPositionMixin",
+    "MobilityPositionValidityMixin",
     "MobilityMotionMixin",
     "MobilityAttributeMixin",
     "MobilityAttributeOwnerMixin",
     "MobilityAttributeMapAccessor",
-    "AimEntityMixin"
+    "AimEntityMixin",
+    "InfinityPlayerListRespawnMixin",
+    "InfinityKillWardMixin",
+    "InfinityHurtWardMixin",
+    "InfinityLivingHurtWardMixin",
+    "InfinityEffectWardMixin",
+    "InfinityEnvWardMixin",
+    "InfinityLivingEnvWardMixin",
+    "InfinityNbtWardMixin",
+    "InfinityPlayerDataStorageMixin",
+    "InfinityCapsWardMixin",
+    "InfinityChunkMapWardMixin",
+    "InfinityServerChunkCacheWardMixin",
+    "InfinityServerLevelWardMixin",
+    "InfinityEntityLookupWardMixin",
+    "InfinityEntitySectionWardMixin"
   ],
   "client": [
     "ItemRendererMixin",
@@ -54,7 +70,11 @@
     "InfinityBuerClientMixin",
     "AimCameraMixin",
     "AimRenderMixin",
-    "CameraRotationInvoker"
+    "CameraRotationInvoker",
+    "InfinityDeathScreenMixin",
+    "InfinityScreenWardMixin",
+    "InfinityClientLevelAccessor",
+    "InfinityClientLevelWardMixin"
   ],
   "injectors": {
     "defaultRequire": 1

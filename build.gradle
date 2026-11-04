@@ -258,3 +258,70 @@ jar {
     // 成品必须走一次 reobf（SRG 化），否则进游戏符号对不上
     finalizedBy 'reobfJar'
 }
+
+//////////////////////////////////////////////////////////////////////////////
+// JPMS module-info 注入
+//
+// 为什么必须有：本 jar 同时被当作「模组」加载（GAME 模块层）和「转换服务」
+// （SERVICE 模块层，因为声明了 META-INF/services 里的 ITransformationService）。
+// 没有显式 module-info 时，两层会各自从文件名派生出不同的自动模块名
+// （avaritia vs Re.Avaritia.forge.release.all），而自动模块导出全部包 →
+// 任何第三方模块（女仆/xaerolib/...）读这些包时触发
+//   java.lang.module.ResolutionException: Modules A and B export package X to module Y
+// → 启动即死（异常不走 log4j，只在启动器控制台可见）。
+//
+// 修复：照永恒之爱，给 jar 加显式 module-info，固定唯一模块名（≠ modid），
+// 两层识别为同一命名模块，冲突消失。
+//
+// 实现：预编译的 module-info.class 放在
+//   src/main/resources/META-INF/avaritia-module-info.class
+// （这个名字不会被 JPMS 识别为模块描述符，安全躺在 META-INF 下），
+// 构建末尾由 injectModuleInfo 把它复制成 jar 根目录的 module-info.class。
+// 注入必须在 reobfJarJar 之后（reobf 会重写 jar）。
+//
+// 模块名与内容若有改动，用 JDK17 重新编译：
+//   javac --module-path <modlauncher;securejarhandler;fmlloader;forgespi;log4j-api;asm;asm-tree> \
+//         --patch-module committee.nova.mods.avaritia.bootstrap=<build/classes/java/main> \
+//         -d <out> module-info.java
+//////////////////////////////////////////////////////////////////////////////
+tasks.register('injectModuleInfo') {
+    dependsOn 'reobfJarJar'
+    doLast {
+        def allJar = layout.buildDirectory
+                .file("libs/${project.base.archivesName.get()}-${project.version}-all.jar")
+                .get().asFile
+        def moduleCls = file('src/main/resources/META-INF/avaritia-module-info.class')
+        if (!allJar.exists()) {
+            logger.warn("[avaritia] module-info 注入跳过：找不到 ${allJar}")
+            return
+        }
+        if (!moduleCls.exists()) {
+            throw new GradleException("[avaritia] 缺少 ${moduleCls}，无法注入 module-info")
+        }
+        def bytes = moduleCls.bytes
+        def tmp = new File(allJar.parentFile, allJar.name + '.tmp')
+        new java.util.zip.ZipFile(allJar).withCloseable { zin ->
+            new java.util.zip.ZipOutputStream(new FileOutputStream(tmp)).withCloseable { zout ->
+                zin.entries().each { e ->
+                    if (e.name == 'module-info.class') {
+                        return // 丢弃已存在的旧描述符
+                    }
+                    zout.putNextEntry(new java.util.zip.ZipEntry(e.name))
+                    if (!e.isDirectory()) {
+                        zin.getInputStream(e).withCloseable { ins -> ins.transferTo(zout) }
+                    }
+                    zout.closeEntry()
+                }
+                zout.putNextEntry(new java.util.zip.ZipEntry('module-info.class'))
+                zout.write(bytes)
+                zout.closeEntry()
+            }
+        }
+        java.nio.file.Files.move(tmp.toPath(), allJar.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        logger.lifecycle("[avaritia] module-info 已注入 ${allJar.name}")
+    }
+}
+
+// build 完成后自动注入，保证 build/libs 里始终是可直接进游戏的成品
+tasks.named('build') { finalizedBy 'injectModuleInfo' }

@@ -201,4 +201,40 @@ public final class MobilityWard {
         LivingEntity owner = ref == null ? null : ref.get();
         return owner instanceof ServerPlayer player && isProtectedPlayer(player);
     }
+
+    // ---------------------------------------------------------------- B0 位置合法性（永恒之爱移植）
+
+    /** 世界边界（与原版传送门/反作弊一致的量级）。 */
+    private static final double COORD_LIMIT = 3.0E7D;
+    /** Y 合法性余量。 */
+    private static final double Y_MARGIN = 64.0D;
+
+    /**
+     * B0 判定：是否拦截这次把实体写到「非法坐标」的 {@code setPos / setPosRaw}。
+     *
+     * <p>非有限值 / 超出世界边界 / Y 越界的位置一律拒绝（原版自身从不写非法坐标；
+     * 唯一写它们的场景就是传送篡改与坐标污染）。{@code level == null}（构造期）
+     * 一律放行。</p>
+     *
+     * <p>移植自永恒之爱 EntityMixin.setPosRaw / setPos 合法性校验。</p>
+     */
+    public static boolean shouldBlockInvalidPosition(ServerPlayer player, double x, double y, double z) {
+        if (!MOBILITY) {
+            return false;
+        }
+        if (!isProtectedPlayer(player)) {
+            return false;
+        }
+        var level = player.level();
+        if (level == null) {
+            return false;
+        }
+        if (Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
+                && Math.abs(x) < COORD_LIMIT && Math.abs(z) < COORD_LIMIT
+                && y >= level.getMinBuildHeight() - Y_MARGIN
+                && y <= level.getMaxBuildHeight() + Y_MARGIN) {
+            return false;
+        }
+        return true;
+    }
 }
