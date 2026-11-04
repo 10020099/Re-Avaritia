@@ -173,7 +173,7 @@ public final class ThreadProbe {
             boolean firstSight = SEEN_THREADS.add(thread.getName());
             if (firstSight) {
                 // 无条件输出：这是判断「探测有没有生效」的唯一依据
-                Const.LOGGER.info("线程探测: 线程「{}」加载器={} 顶帧={}",
+                Const.LOGGER.debug("线程探测: 线程「{}」加载器={} 顶帧={}",
                         thread.getName(), describe(loaders.get(0)), headOf(modFrames));
             }
 
@@ -186,7 +186,7 @@ public final class ThreadProbe {
                     fresh++;
                     // 无条件输出：解析出类是最关键的进展信号
                     if (REPORTED.add(className) && !isNoise(className)) {
-                        Const.LOGGER.info("线程探测: 解析出 {}（线程「{}」）",
+                        Const.LOGGER.debug("线程探测: 解析出 {}（线程「{}」）",
                                 className, thread.getName());
                     }
                 }
@@ -198,7 +198,7 @@ public final class ThreadProbe {
             }
         }
         // 每次探测给一行汇总，便于确认它到底跑了没有
-        Const.LOGGER.info("线程探测: 本轮 {} 个模组线程，新解析 {} 个类，累计 {} 个",
+        Const.LOGGER.debug("线程探测: 本轮 {} 个模组线程，新解析 {} 个类，累计 {} 个",
                 modThreads, fresh, RESOLVED.size());
         return fresh;
     }
@@ -389,7 +389,7 @@ public final class ThreadProbe {
             if (!REPORTED.add("THREAD:" + thread.getName())) {
                 continue;
             }
-            Const.LOGGER.info("线程探测: 线程「{}」daemon={} 优先级={} 模组帧={} 顶帧={}",
+            Const.LOGGER.debug("线程探测: 线程「{}」daemon={} 优先级={} 模组帧={} 顶帧={}",
                     thread.getName(), thread.isDaemon(), thread.getPriority(),
                     modFrames.size(), headOf(modFrames));
         }

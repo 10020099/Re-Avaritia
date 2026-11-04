@@ -162,7 +162,7 @@ public final class KillFallback {
             InfinityStrike.execute(victim);
             track.death.kill(victim, track.source);
         } catch (Throwable t) {
-            Const.LOGGER.warn("击杀回退: 结算 {} 时异常（已忽略）", victim.getName().getString(), t);
+            Const.LOGGER.debug("击杀回退: 结算 {} 时异常（已忽略）", victim.getName().getString(), t);
         }
         drop(track);
     }
@@ -178,7 +178,7 @@ public final class KillFallback {
             track.probes = findProbes(victim.getClass());
             track.keys = findKeys(victim);
             if (track.diagnosed.compareAndSet(false, true)) {
-                Const.LOGGER.info("击杀回退: {} 扫描完成（功能字段 {} 个 / key {} 个）",
+                Const.LOGGER.debug("击杀回退: {} 扫描完成（功能字段 {} 个 / key {} 个）",
                         victim.getName().getString(), track.probes.size(), track.keys.size());
             }
         }
@@ -209,7 +209,7 @@ public final class KillFallback {
             try {
                 if (victim.getHealth() <= 0.0F) {
                     if (track.diagnosed.compareAndSet(false, true)) {
-                        Const.LOGGER.info("击杀回退: {} 功能字段代理命中（第 {} 次），血量已归零",
+                        Const.LOGGER.debug("击杀回退: {} 功能字段代理命中（第 {} 次），血量已归零",
                                 victim.getName().getString(), track.proxyAttempts);
                     }
                     return true;

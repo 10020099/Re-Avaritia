@@ -149,7 +149,7 @@ public final class VanillaKill {
                 notifyLevel(victim, killed);
 
                 if (!victim.isRemoved()) {
-                    Const.LOGGER.warn("{}: {} 仍然没能移除（字段写入={}，回调={}，父类 remove={}）",
+                    Const.LOGGER.debug("{}: {} 仍然没能移除（字段写入={}，回调={}，父类 remove={}）",
                             TAG, victim.getType(), marked, ON_REMOVE != null, SUPER_REMOVE != null);
                 }
             }

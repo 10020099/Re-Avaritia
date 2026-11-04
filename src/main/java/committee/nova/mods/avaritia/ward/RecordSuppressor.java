@@ -242,7 +242,7 @@ public final class RecordSuppressor {
         Set<String> classNames = collectModClassNames();
         ALL_CLASS_NAMES.addAll(classNames);
         if (classNames.isEmpty()) {
-            Const.LOGGER.info("记录抑制: 未从 mods 目录取到类名，本层停用");
+            Const.LOGGER.debug("记录抑制: 未从 mods 目录取到类名，本层停用");
             return;
         }
 
@@ -274,7 +274,7 @@ public final class RecordSuppressor {
             }
         }
 
-        Const.LOGGER.info("防护预占: 扫描 {} 个类（跳过原版/库 {} 个），完成去重集合占位",
+        Const.LOGGER.debug("防护预占: 扫描 {} 个类（跳过原版/库 {} 个），完成去重集合占位",
                 tried, skipped);
     }
 
@@ -346,10 +346,10 @@ public final class RecordSuppressor {
             // 但这类输出上一轮单独产生了 6234 行，所以到上限后不再逐条打。
             int n = EMPTY_COUNT.incrementAndGet();
             if (n <= MAX_DIAG_LINES) {
-                Const.LOGGER.info("记录抑制: [字段清单为空] {} → {}", type.getName(),
+                Const.LOGGER.debug("记录抑制: [字段清单为空] {} → {}", type.getName(),
                         ReflectAccess.diagnose(type));
             } else if (n == MAX_DIAG_LINES + 1) {
-                Const.LOGGER.info("记录抑制: [字段清单为空] 已达 {} 条上限，后续只计数不再逐条打印",
+                Const.LOGGER.debug("记录抑制: [字段清单为空] 已达 {} 条上限，后续只计数不再逐条打印",
                         MAX_DIAG_LINES);
             }
         }
@@ -384,7 +384,7 @@ public final class RecordSuppressor {
                 try {
                     declared = type.getDeclaredFields();
                     if (DIAG && REPORTED_FAILURES.add("REPAIRED:" + type.getName())) {
-                        Const.LOGGER.info("记录抑制: [反射缓存已修复] {} 恢复出 {} 个字段",
+                        Const.LOGGER.debug("记录抑制: [反射缓存已修复] {} 恢复出 {} 个字段",
                                 type.getName(), declared == null ? 0 : declared.length);
                     }
                 } catch (Throwable ignored) {
@@ -604,7 +604,7 @@ public final class RecordSuppressor {
             }
             if (added > 0) {
                 PREEMPT_HITS.addAndGet(added);
-                Const.LOGGER.info("防护预占: 在 {} 的去重集合里提前登记了 {} 个原版类（累计 {}），后续改写将被直接短路",
+                Const.LOGGER.debug("防护预占: 在 {} 的去重集合里提前登记了 {} 个原版类（累计 {}），后续改写将被直接短路",
                         raw.getClass().getName(), added, PREEMPT_HITS.get());
             }
         } catch (Throwable ignored) {
@@ -823,10 +823,10 @@ public final class RecordSuppressor {
         if (REPORTED_FAILURES.add("NFH:" + type.getName() + "#" + name)) {
             int n = NOISE_COUNT.incrementAndGet();
             if (n <= MAX_DIAG_LINES) {
-                Const.LOGGER.info("记录抑制: [静态读不可用] {}#{} 描述符={}",
+                Const.LOGGER.debug("记录抑制: [静态读不可用] {}#{} 描述符={}",
                         type.getName(), name, descriptor);
             } else if (n == MAX_DIAG_LINES + 1) {
-                Const.LOGGER.info("记录抑制: [静态读不可用] 已达 {} 条上限，后续只计数不再逐条打印",
+                Const.LOGGER.debug("记录抑制: [静态读不可用] 已达 {} 条上限，后续只计数不再逐条打印",
                         MAX_DIAG_LINES);
             }
         }
@@ -896,7 +896,7 @@ public final class RecordSuppressor {
                 int n = expandPackage(base);
                 expandedClasses += n;
                 if (DIAG && n > 0 && !base.getName().startsWith("net.minecraft")) {
-                    Const.LOGGER.info("记录抑制: 展开 {}（加载器={}）→ 新增 {} 个候选",
+                    Const.LOGGER.debug("记录抑制: 展开 {}（加载器={}）→ 新增 {} 个候选",
                             base.getName(),
                             base.getClassLoader() == null ? "bootstrap"
                                     : base.getClassLoader().getClass().getName(), n);
@@ -906,7 +906,7 @@ public final class RecordSuppressor {
             // 跳过
         }
 
-        Const.LOGGER.info("记录抑制: 注册表扫描完成，新增候选 {} 个（累计 {}）；实体类型 {} 个，包展开新增 {}",
+        Const.LOGGER.debug("记录抑制: 注册表扫描完成，新增候选 {} 个（累计 {}）；实体类型 {} 个，包展开新增 {}",
                 CANDIDATES.size() - before, CANDIDATES.size(), entityTypes, expandedClasses);
     }
 
@@ -1033,13 +1033,13 @@ public final class RecordSuppressor {
             // 关键诊断：加载成功多少、多少类的字段解析为空、失败样例是什么。
             // 「加载成功但字段为空」说明字段枚举那条路断了；
             // 「加载失败」说明加载器/依赖有问题。两者处置完全不同。
-            Const.LOGGER.info("记录抑制: 展开 {}（锚点 {}）→ 尝试 {}，加载成功 {}，字段为空 {}，新增候选 {}",
+            Const.LOGGER.debug("记录抑制: 展开 {}（锚点 {}）→ 尝试 {}，加载成功 {}，字段为空 {}，新增候选 {}",
                     jarName, anchorName, tried, loaded, noFields, added);
             if (!loadFails.isEmpty()) {
-                Const.LOGGER.info("记录抑制: 加载失败样例 {}", loadFails);
+                Const.LOGGER.debug("记录抑制: 加载失败样例 {}", loadFails);
             }
             if (!emptyFieldSamples.isEmpty()) {
-                Const.LOGGER.info("记录抑制: 字段为空样例（mods jar 共 {} 个）{}",
+                Const.LOGGER.debug("记录抑制: 字段为空样例（mods jar 共 {} 个）{}",
                         ReflectAccess.modJarCount(), emptyFieldSamples);
             }
         }
@@ -1074,7 +1074,7 @@ public final class RecordSuppressor {
         }
         int added = CANDIDATES.size() - before;
         if (DIAG && tried > 0) {
-            Const.LOGGER.info("记录抑制: 用 {} 展开前缀 {} → 尝试 {} 个类，新增 {} 个候选",
+            Const.LOGGER.debug("记录抑制: 用 {} 展开前缀 {} → 尝试 {} 个类，新增 {} 个候选",
                     loader.getClass().getName(), prefix, tried, added);
         }
         return added;

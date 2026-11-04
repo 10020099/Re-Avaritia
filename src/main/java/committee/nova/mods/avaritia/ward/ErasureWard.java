@@ -199,7 +199,7 @@ public final class ErasureWard {
                     sb.append("\n    ").append(cn).append('.').append(st[i].getMethodName())
                             .append(':').append(st[i].getLineNumber());
                 }
-                Const.LOGGER.warn(sb.toString());
+                Const.LOGGER.debug(sb.toString());
             }
         }
         if (reason != Entity.RemovalReason.KILLED && reason != Entity.RemovalReason.DISCARDED) {
@@ -283,7 +283,7 @@ public final class ErasureWard {
                 entity.setHealth(targetHealth);
             }
             if (snapshot.lastLogTick != entity.level().getGameTime()) {
-                Const.LOGGER.info("[avaritia-erasure] blocked {} for {} (maid={}, hp={}, reason={})",
+                Const.LOGGER.debug("[avaritia-erasure] blocked {} for {} (maid={}, hp={}, reason={})",
                         source, entity.getName().getString(), MaidCompat.isMaid(entity), entity.getHealth(), removalReason(entity));
                 snapshot.lastLogTick = entity.level().getGameTime();
             }

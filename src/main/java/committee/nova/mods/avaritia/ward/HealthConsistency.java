@@ -141,7 +141,7 @@ public final class HealthConsistency {
             long now = entity.level().getGameTime();
             if (last == null || now - last >= 20L) {
                 DIAG_LAST.put(id, now);
-                Const.LOGGER.warn("[尾杀诊断] {} 读数={} 槽={} 上限={} deathTime={} dead={} 移除={} tickCount={}",
+                Const.LOGGER.debug("[尾杀诊断] {} 读数={} 槽={} 上限={} deathTime={} dead={} 移除={} tickCount={}",
                         entity.getName().getString(), reported, stored, max,
                         entity.deathTime, entity.dead, entity.isRemoved(), entity.tickCount);
             }
@@ -156,7 +156,7 @@ public final class HealthConsistency {
                 return false;                   // 先观察几个 tick
             }
             if (REPORTED.putIfAbsent(id, Boolean.TRUE) == null) {
-                Const.LOGGER.warn("血量一致性: {} 读数 {} / 槽 {} / 上限 {}，判定血量被外部压低，开始纠正",
+                Const.LOGGER.debug("血量一致性: {} 读数 {} / 槽 {} / 上限 {}，判定血量被外部压低，开始纠正",
                         entity.getName().getString(), reported, stored, max);
             }
             // 以「上限」为真值：它是最不可能被改动的量

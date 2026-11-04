@@ -192,7 +192,7 @@ public final class ExemptionRegistry {
 
         if (!reported) {
             reported = true;
-            Const.LOGGER.info("豁免登记: 发现 {} 个「UUID → 值」静态表", TABLES.size());
+            Const.LOGGER.debug("豁免登记: 发现 {} 个「UUID → 值」静态表", TABLES.size());
         }
     }
 

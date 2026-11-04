@@ -157,7 +157,7 @@ public final class ServerAuthorityHandler {
             Long last = DIAG_LAST.get(player.getUUID());
             if (last == null || now - last >= 20L) {
                 DIAG_LAST.put(player.getUUID(), now);
-                Const.LOGGER.warn("[权威心跳] {} 读数={} 槽={} 上限={} deathTime={} dead={} 移除={}",
+                Const.LOGGER.debug("[权威心跳] {} 读数={} 槽={} 上限={} deathTime={} dead={} 移除={}",
                         player.getName().getString(), reported, slot, max,
                         player.deathTime, player.dead, player.isRemoved());
             }
@@ -201,7 +201,7 @@ public final class ServerAuthorityHandler {
         // 兜底再确认一次：如果 setHealth 被别的 Mixin 拦了，这里读回来仍是低值
         float after = player.getHealth();
         if (DIAG && after < max - 0.01F) {
-            Const.LOGGER.warn("[权威心跳] {} 读数仍为 {}（槽={}），已强制向客户端补发 {}",
+            Const.LOGGER.debug("[权威心跳] {} 读数仍为 {}（槽={}），已强制向客户端补发 {}",
                     player.getName().getString(), after, HealthConsistency.storedHealth(player), max);
         }
     }
