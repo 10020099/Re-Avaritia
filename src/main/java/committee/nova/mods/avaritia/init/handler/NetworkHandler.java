@@ -57,6 +57,7 @@ public class NetworkHandler {
         CHANNEL.registerMessage(id++, C2SRenameChannelPack.class, C2SRenameChannelPack::write, C2SRenameChannelPack::new, C2SRenameChannelPack::run, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, C2SOpenRingPack.class, C2SOpenRingPack::write, C2SOpenRingPack::new, C2SOpenRingPack::run, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, C2SSetTimePacket.class, C2SSetTimePacket::write, C2SSetTimePacket::new, C2SSetTimePacket::run, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, C2SChainKeyPacket.class, C2SChainKeyPacket::write, C2SChainKeyPacket::new, C2SChainKeyPacket::run, Optional.of(NetworkDirection.PLAY_TO_SERVER));
 
         // 中子压缩器新增功能包
         CHANNEL.registerMessage(id++, C2SCompressorLockPacket.class, C2SCompressorLockPacket::write, C2SCompressorLockPacket::new, C2SCompressorLockPacket::run, Optional.of(NetworkDirection.PLAY_TO_SERVER));

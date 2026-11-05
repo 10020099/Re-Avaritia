@@ -5,12 +5,10 @@ import com.google.common.collect.Multimap;
 import committee.nova.mods.avaritia.api.iface.*;
 import committee.nova.mods.avaritia.api.util.ItemUtils;
 import committee.nova.mods.avaritia.common.entity.ImmortalItemEntity;
-import committee.nova.mods.avaritia.init.config.ModConfig;
 import committee.nova.mods.avaritia.init.registry.ModEntities;
 import committee.nova.mods.avaritia.init.registry.ModRarities;
 import committee.nova.mods.avaritia.init.registry.ModToolTiers;
 import committee.nova.mods.avaritia.init.registry.ModTooltips;
-import committee.nova.mods.avaritia.util.ToolUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -126,14 +124,6 @@ public class InfinityPickaxeItem extends PickaxeItem implements InitEnchantItem,
             }
         }
         return true;
-    }
-
-    @Override
-    public boolean mineBlock(@NotNull ItemStack stack, @NotNull Level level, @NotNull BlockState state, @NotNull BlockPos pos, @NotNull LivingEntity miningEntity) {
-        if (miningEntity instanceof ServerPlayer player && isActive(stack, "infinity_pickaxe_hammer")) {
-            ToolUtils.destroyMaterialBlocks(player, pos, ModConfig.pickAxeBreakRange.get());
-        }
-        return false;
     }
 
     @Override

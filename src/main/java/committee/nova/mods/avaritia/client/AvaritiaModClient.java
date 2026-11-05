@@ -70,6 +70,7 @@ public class AvaritiaModClient {
         event.register(FILTER_KEY);
         event.register(RING_KEY);
         event.register(CONFIG_KEY);
+        event.register(CHAIN_KEY);
     }
 
 

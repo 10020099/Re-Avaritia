@@ -68,6 +68,8 @@ public class AvaritiaForgeClient {
     public static final KeyMapping FILTER_KEY = new KeyMapping("key.avaritia.filter", InputConstants.KEY_H, CATEGORIES);
     public static final KeyMapping RING_KEY = new KeyMapping("key.avaritia.neutron_ring", InputConstants.KEY_N, CATEGORIES);
     public static final KeyMapping CONFIG_KEY = new KeyMapping("key.avaritia.config", InputConstants.KEY_O, CATEGORIES);
+    /** 按住时世界崩解之镐普通模式才连锁。默认 `~`，与永爱的连锁键一样是按住生效。 */
+    public static final KeyMapping CHAIN_KEY = new KeyMapping("key.avaritia.chain", InputConstants.KEY_GRAVE, CATEGORIES);
     // endregion
 
     /**
