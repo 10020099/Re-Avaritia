@@ -28,8 +28,14 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.damagesource.DamageSource;
+import com.google.common.collect.ImmutableMultimap;
+import com.google.common.collect.Multimap;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraftforge.common.ForgeMod;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
@@ -43,6 +49,8 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+
+import java.util.UUID;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraftforge.entity.PartEntity;
@@ -74,11 +82,31 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
      */
     public static final boolean NATIVE_DEATH_EVENT = true;
 
+    /**
+     * 攻击距离加成。原版 {@code entity_reach} 基础约 3，加 520 后约 523 格，
+     * 与永爱之刃主手持有时的攻击距离一致。只加攻击距离，不加挖掘距离。
+     */
+    private static final UUID ENTITY_REACH_UUID = UUID.fromString("91aeea56-376b-4498-935b-2f7f68070635");
+    private static final double ENTITY_REACH_BONUS = 520.0D;
+
     public InfinitySwordItem() {
         super(ModToolTiers.INFINITY, 900, 0F, (new Properties())
                 .rarity(ModRarities.COSMIC)
                 .stacksTo(1)
                 .fireResistant());
+    }
+
+    @Override
+    public Multimap<Attribute, AttributeModifier> getAttributeModifiers(EquipmentSlot slot, ItemStack stack) {
+        Multimap<Attribute, AttributeModifier> base = super.getAttributeModifiers(slot, stack);
+        if (slot != EquipmentSlot.MAINHAND) {
+            return base;
+        }
+        ImmutableMultimap.Builder<Attribute, AttributeModifier> builder = ImmutableMultimap.builder();
+        builder.putAll(base);
+        builder.put(ForgeMod.ENTITY_REACH.get(), new AttributeModifier(ENTITY_REACH_UUID,
+                "Infinity sword entity reach", ENTITY_REACH_BONUS, AttributeModifier.Operation.ADDITION));
+        return builder.build();
     }
 
     @Override

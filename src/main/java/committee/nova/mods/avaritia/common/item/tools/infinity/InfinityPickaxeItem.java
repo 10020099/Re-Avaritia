@@ -23,6 +23,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraftforge.common.ForgeMod;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PickaxeItem;
@@ -36,6 +37,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Description:
@@ -44,6 +46,13 @@ import java.util.List;
  * Version: 1.0
  */
 public class InfinityPickaxeItem extends PickaxeItem implements InitEnchantItem, IFilterItem, ISwitchable, ITooltip, IUndamageable {
+
+    /**
+     * 挖掘距离加成。原版 {@code block_reach} 基础约 4.5，加 520 后约 524 格，
+     * 与永爱之刃主手持有时的触及距离一致。
+     */
+    private static final UUID BLOCK_REACH_UUID = UUID.fromString("c3a1e7d4-5b62-4f08-9a17-2d6e8f0b4c59");
+    public static final double BLOCK_REACH_BONUS = 520.0D;
 
     public InfinityPickaxeItem() {
         super(ModToolTiers.INFINITY, -50, 0F, (new Properties())
@@ -143,6 +152,7 @@ public class InfinityPickaxeItem extends PickaxeItem implements InitEnchantItem,
         if (slot == EquipmentSlot.MAINHAND) {
             multimap.put(Attributes.ATTACK_DAMAGE, new AttributeModifier(BASE_ATTACK_DAMAGE_UUID, "Weapon modifier", getTier().getAttackDamageBonus(), AttributeModifier.Operation.ADDITION));
             multimap.put(Attributes.ATTACK_SPEED, new AttributeModifier(BASE_ATTACK_SPEED_UUID, "Weapon modifier", getTier().getSpeed(), AttributeModifier.Operation.ADDITION));
+            multimap.put(ForgeMod.BLOCK_REACH.get(), new AttributeModifier(BLOCK_REACH_UUID, "Infinity pickaxe block reach", BLOCK_REACH_BONUS, AttributeModifier.Operation.ADDITION));
         }
         return multimap;
     }

@@ -230,9 +230,14 @@ public class InfinityHandler {
                 if (event.getToolTip().get(x).getString().contains(I18n.get("attribute.name.generic.attack_damage"))) {
                     var endlessDamage = ModConfig.isSwordAttackEndless.get();
                     event.getToolTip().set(x, Component.literal(endlessDamage ? TextUtils.makeFabulous(I18n.get("tooltip.infinity")) : String.valueOf(swordItem.getTier().getAttackDamageBonus())).append(" ").append(Component.translatable("tooltip.infinity.desc").withStyle(ChatFormatting.DARK_GREEN)));
-                    return;
+                    break;
                 }
             }
+            // 攻击距离由原版按属性自动生成，显示成 +520。渲染距离到不了这么远，按「无限」显示。
+            // 不能在上面的攻击伤害替换后 return，否则这一行永远轮不到
+            replaceReachLine(event, "forge.entity_reach");
+        } else if (event.getItemStack().getItem() instanceof InfinityPickaxeItem) {
+            replaceReachLine(event, "forge.block_reach");
         } else if (event.getItemStack().getItem() instanceof InfinityArmorItem) {
             for (int x = 0; x < event.getToolTip().size(); x++) {
                 if (event.getToolTip().get(x).getString().contains(I18n.get("attribute.name.generic.armor"))) {
@@ -243,6 +248,21 @@ public class InfinityHandler {
                     return;
                 }
 
+            }
+        }
+    }
+
+    /**
+     * 把原版自动生成的距离属性行（「实体范围 +520」/「方块范围 +520」）替换成「无限」。
+     * 匹配用的是属性名的翻译文本，和上面攻击伤害、护甲值的替换同一套做法。
+     */
+    private static void replaceReachLine(ItemTooltipEvent event, String attributeKey) {
+        String label = I18n.get(attributeKey);
+        for (int x = 0; x < event.getToolTip().size(); x++) {
+            if (event.getToolTip().get(x).getString().contains(label)) {
+                event.getToolTip().set(x, Component.literal(TextUtils.makeFabulous(I18n.get("tooltip.infinity")))
+                        .append(" ").append(Component.translatable(attributeKey).withStyle(ChatFormatting.DARK_GREEN)));
+                return;
             }
         }
     }
