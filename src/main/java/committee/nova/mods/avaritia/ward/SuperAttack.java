@@ -146,24 +146,55 @@ public final class SuperAttack {
             }
 
             // ① 直接写 0：适用于「字段就是血量本身」
-            if (field.set(victim, 0.0D)) {
-                float after = victim.getHealth();
-                if (Float.isFinite(after) && after <= 0.0F) {
-                    return true;
-                }
-                field.set(victim, original); // 没反应 → 还原
+            if (probe(victim, field, 0.0D, original)) {
+                return true;
             }
-
             // ② 累加当前血量：适用于「血量 = 上限 − 累加器」
-            if (field.set(victim, original + before)) {
-                float after = victim.getHealth();
-                if (Float.isFinite(after) && after <= 0.0F) {
-                    return true;
-                }
-                field.set(victim, original); // 没反应 → 还原
+            if (probe(victim, field, original + (double) before, original)) {
+                return true;
             }
         }
         return false;
+    }
+
+    /**
+     * 试写一个候选字段，并在<b>没有解决问题</b>时把它还原。
+     *
+     * <h3>为什么必须还原</h3>
+     * <p>这些字段是「猜」出来的，绝大多数都不是血量容器——它们可能是阶段计时、
+     * 受击窗口、动画进度。写进去的 0 或「原值 + 当前血量」如果留着，目标的行为会被改坏：
+     * 卡阶段、演出不结束、攻击节奏错乱。所以除了「确实把血量推到 0」这一种情况，
+     * 其余路径（含读取血量时抛异常）都必须写回原值。</p>
+     *
+     * <h3>为什么成功时不还原</h3>
+     * <p>能靠写这个字段让 {@code getHealth()} 归零，说明它<b>就是</b>血量容器本身
+     * （或血量的镜像）。把原值写回去等于把刚打掉的血补回来，所以成功路径直接返回。</p>
+     *
+     * @param candidate 这一次想写入的值
+     * @param original  试写之前该字段的原值
+     * @return true 表示写入后血量确实归零，且判定为本次击杀有效
+     */
+    private static boolean probe(LivingEntity victim, ReflectAccess.NumericField field,
+                                double candidate, double original) {
+        // 写进去和原来一模一样，没有任何信息量，也验证不出东西
+        if (Double.compare(candidate, original) == 0) {
+            return false;
+        }
+        if (!field.set(victim, candidate)) {
+            return false;
+        }
+        boolean resolved;
+        try {
+            float after = victim.getHealth();
+            resolved = Float.isFinite(after) && after <= 0.0F;
+        } catch (Throwable ignored) {
+            // 读血量都可能抛（目标自己的实现不规范）——按「没成功」处理并还原
+            resolved = false;
+        }
+        if (!resolved) {
+            field.set(victim, original);
+        }
+        return resolved;
     }
 
     /**

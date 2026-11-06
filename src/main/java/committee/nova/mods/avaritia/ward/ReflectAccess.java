@@ -118,6 +118,10 @@ public final class ReflectAccess {
     private static final java.lang.reflect.Method UNSAFE_PUT_DOUBLE;
     private static final java.lang.reflect.Method UNSAFE_GET_LONG;
     private static final java.lang.reflect.Method UNSAFE_PUT_LONG;
+    private static final java.lang.reflect.Method UNSAFE_GET_SHORT;
+    private static final java.lang.reflect.Method UNSAFE_PUT_SHORT;
+    private static final java.lang.reflect.Method UNSAFE_GET_BYTE;
+    private static final java.lang.reflect.Method UNSAFE_PUT_BYTE;
 
     /** {@code Unsafe.staticFieldBase} / {@code staticFieldOffset}：读静态字段但不触发初始化。 */
     private static final java.lang.reflect.Method UNSAFE_STATIC_FIELD_BASE;
@@ -160,6 +164,10 @@ public final class ReflectAccess {
         java.lang.reflect.Method putD = null;
         java.lang.reflect.Method getL = null;
         java.lang.reflect.Method putL = null;
+        java.lang.reflect.Method getS = null;
+        java.lang.reflect.Method putS = null;
+        java.lang.reflect.Method getB = null;
+        java.lang.reflect.Method putB = null;
         long cdOffset = -1L;
         long[] rdOffsets = new long[0];
         try {
@@ -209,6 +217,11 @@ public final class ReflectAccess {
                 putD = methodOrNull(uc, "putDouble", Object.class, long.class, double.class);
                 getL = methodOrNull(uc, "getLong", Object.class, long.class);
                 putL = methodOrNull(uc, "putLong", Object.class, long.class, long.class);
+                // 短整型同样可能出现（血量按 16 位存），访问器必须与声明宽度一致。
+                getS = methodOrNull(uc, "getShort", Object.class, long.class);
+                putS = methodOrNull(uc, "putShort", Object.class, long.class, short.class);
+                getB = methodOrNull(uc, "getByte", Object.class, long.class);
+                putB = methodOrNull(uc, "putByte", Object.class, long.class, byte.class);
 
                 // Class.reflectionData
                 java.lang.reflect.Field rd = Class.class.getDeclaredField("reflectionData");
@@ -266,6 +279,10 @@ public final class ReflectAccess {
         UNSAFE_PUT_DOUBLE = putD;
         UNSAFE_GET_LONG = getL;
         UNSAFE_PUT_LONG = putL;
+        UNSAFE_GET_SHORT = getS;
+        UNSAFE_PUT_SHORT = putS;
+        UNSAFE_GET_BYTE = getB;
+        UNSAFE_PUT_BYTE = putB;
         CD_REFLECTION_DATA_OFFSET = cdOffset;
         RD_ARRAY_OFFSETS = rdOffsets;
     }
@@ -906,15 +923,16 @@ public final class ReflectAccess {
     /**
      * 一个「实例原始类型字段」的直接访问器。
      *
-     * <p>覆盖 {@code float/int/double/long/boolean}——血量、各类累加器，
-     * 以及「拒绝标志」这类守卫开关，都是这几种。</p>
+     * <p>覆盖 {@code float/double/int/long/short/byte}——血量与各类累加器都是这几种。
+     * {@code boolean}/{@code char} 不在其中：它们存不了血量，却因为只有 1~2 字节宽，
+     * 一旦用更宽的访问器写就会踩到相邻字段。</p>
      *
      * <p>偏移在构造时算好，之后所有读写都是裸内存访问，不做访问检查、不触发任何回调。</p>
      */
     public static final class NumericField {
         private final java.lang.reflect.Field field;
         private final long offset;
-        /** 0=float 1=int 2=double 3=long 4=boolean */
+        /** 0=float 1=int 2=double 3=long 4=short 5=byte */
         private final int kind;
 
         NumericField(java.lang.reflect.Field field, long offset, int kind) {
@@ -931,19 +949,25 @@ public final class ReflectAccess {
             return field.getDeclaringClass();
         }
 
-        /** 该字段是否为 {@code boolean}（JVM 里按 int 存取）。 */
+        /** 该字段是否为 {@code boolean}。 */
         public boolean isBoolean() {
-            return kind == 4;
+            return field.getType() == boolean.class;
         }
 
-        /** 读成 {@code double}；任何异常返回 {@code NaN}。 */
+        /**
+         * 读成 {@code double}；任何异常返回 {@code NaN}。
+         *
+         * <p><b>必须按声明宽度读。</b>用更宽的访问器读窄字段会把相邻字节一起读进来，
+         * 得到的是永不等于原值的垃圾数据。</p>
+         */
         public double get(Object target) {
             try {
                 Object v = switch (kind) {
                     case 0 -> UNSAFE_GET_FLOAT.invoke(UNSAFE, target, offset);
                     case 1 -> UNSAFE_GET_INT.invoke(UNSAFE, target, offset);
                     case 2 -> UNSAFE_GET_DOUBLE.invoke(UNSAFE, target, offset);
-                    case 4 -> UNSAFE_GET_INT.invoke(UNSAFE, target, offset);
+                    case 4 -> UNSAFE_GET_SHORT.invoke(UNSAFE, target, offset);
+                    case 5 -> UNSAFE_GET_BYTE.invoke(UNSAFE, target, offset);
                     default -> UNSAFE_GET_LONG.invoke(UNSAFE, target, offset);
                 };
                 return v instanceof Number n ? n.doubleValue() : Double.NaN;
@@ -952,15 +976,28 @@ public final class ReflectAccess {
             }
         }
 
-        /** 按字段原始类型写回；失败返回 {@code false}。 */
+        /**
+         * 按字段<b>声明宽度</b>写回；失败返回 {@code false}。
+         *
+         * <h3>为什么这里必须逐类型对应</h3>
+         * <p>{@code Unsafe.putX} 写入的是 X 的固定字节数，它不检查目标字段有多宽。
+         * 拿 4 字节的 {@code putInt} 去写 1 字节的 {@code boolean}，多出来的 3 字节会
+         * 落在紧随其后的字段上——如果那是对象引用，引用就被改成了野指针，
+         * 下一次 GC 扫到它会直接以 {@code EXCEPTION_ACCESS_VIOLATION} 结束进程。
+         * 这是绕过写屏障的裸内存访问，JVM 不会给出任何 Java 异常。</p>
+         *
+         * <p>所以候选里彻底排除了 {@code boolean} 与 {@code char}（见 {@link #numericFieldsOf}），
+         * 而 {@code byte}/{@code short} 既然保留，就必须用 {@code putByte}/{@code putShort}
+         * 这两个宽度一致的访问器，绝不能用 {@code putInt} 顶替。</p>
+         */
         public boolean set(Object target, double value) {
             try {
                 switch (kind) {
                     case 0 -> UNSAFE_PUT_FLOAT.invoke(UNSAFE, target, offset, (float) value);
                     case 1 -> UNSAFE_PUT_INT.invoke(UNSAFE, target, offset, (int) value);
                     case 2 -> UNSAFE_PUT_DOUBLE.invoke(UNSAFE, target, offset, value);
-                    case 4 -> UNSAFE_PUT_INT.invoke(UNSAFE, target, offset,
-                            value != 0.0D ? 1 : 0);
+                    case 4 -> UNSAFE_PUT_SHORT.invoke(UNSAFE, target, offset, (short) value);
+                    case 5 -> UNSAFE_PUT_BYTE.invoke(UNSAFE, target, offset, (byte) value);
                     default -> UNSAFE_PUT_LONG.invoke(UNSAFE, target, offset, (long) value);
                 }
                 return true;
@@ -981,7 +1018,9 @@ public final class ReflectAccess {
                 && UNSAFE_GET_FLOAT != null && UNSAFE_PUT_FLOAT != null
                 && UNSAFE_GET_INT != null && UNSAFE_PUT_INT != null
                 && UNSAFE_GET_DOUBLE != null && UNSAFE_PUT_DOUBLE != null
-                && UNSAFE_GET_LONG != null && UNSAFE_PUT_LONG != null;
+                && UNSAFE_GET_LONG != null && UNSAFE_PUT_LONG != null
+                && UNSAFE_GET_SHORT != null && UNSAFE_PUT_SHORT != null
+                && UNSAFE_GET_BYTE != null && UNSAFE_PUT_BYTE != null;
     }
 
     /** 类名 → 它的实例数值字段表（含父类），按声明顺序。 */
@@ -1020,7 +1059,11 @@ public final class ReflectAccess {
      * 枚举一个类（含父类）上所有实例原始类型字段。
      *
      * <p>跳过 {@code static} 与 {@code final}——血量累加器必须是可变的实例状态。
-     * 四个 JDK 内部类（{@code java.*}）整体跳过，避免把反射缓存之类的实现细节扫进来。</p>
+     * 引擎类（{@code net.minecraft.*} 等）整体跳过，避免把原版的 id、tick、
+     * 受伤/死亡计时这些核心状态扫进来。</p>
+     *
+     * <p>再按<b>类型</b>排除 {@code boolean} 与 {@code char}：它们既存不了血量，
+     * 又只有 1~2 字节宽，是最容易被越界写踩坏邻字段的一类，收益为零、风险最高。</p>
      */
     public static List<NumericField> numericFieldsOf(Class<?> type) {
         if (type == null || !supportsNumericFields()) {
@@ -1064,9 +1107,13 @@ public final class ReflectAccess {
                     kind = 2;
                 } else if (ft == long.class) {
                     kind = 3;
-                } else if (ft == boolean.class) {
+                } else if (ft == short.class) {
                     kind = 4;
+                } else if (ft == byte.class) {
+                    kind = 5;
                 } else {
+                    // boolean / char 不是「能存血量的数值」，而且只有 1~2 字节宽。
+                    // 它们既不可能成为血量容器，又是越界写的高危对象，直接排除。
                     continue;
                 }
                 try {
