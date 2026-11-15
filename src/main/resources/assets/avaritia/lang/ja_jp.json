@@ -125,5 +125,9 @@
   "gui.avaritia.infinity_bucket.clear_filter": "絞り込みを解除",
   "gui.avaritia.infinity_bucket.list_hint": "生き物入りのバケツを持って一覧を右クリックで収納。空のバケツで生物を右クリックすると取り出せます。液体容器の出し入れは液体タブで行います。",
   "message.avaritia.neutron_ring.legacy_recovered": "旧中性子リングのインベントリからアイテムを復元しました。",
-  "message.avaritia.neutron_ring.legacy_pending": "復元したアイテム %s スタックを所持品に入れられません。空きができるまで保管します。"
+  "message.avaritia.neutron_ring.legacy_pending": "復元したアイテム %s スタックを所持品に入れられません。空きができるまで保管します。",
+  "config.avaritia.ward.respawn_gate": "リスポーンゲート",
+  "config.avaritia.ward.respawn_gate.tooltip": "マネージャーによる再出現を遮断：判定死後、同タイプの実体はウィンドウ期間内にディメンションへ再入場できません。デフォルトはオフ — 友好的な mob を誤殺した場合や頻繁なスポーンが必要な場合はオフのままかウィンドウを短くしてください。ウィンドウは登録時に固定：後から変更しても既存の登録には影響しません。",
+  "config.avaritia.respawn_gate_window_seconds": "リスポーンゲート窗口（秒）",
+  "config.avaritia.respawn_gate_window_seconds.tooltip": "キル後、同タイプのスポーンを遮断する時間（秒）。登録時に固定：例えば A が 3600 秒で登録された後、これを 1 秒に変更しても A のウィンドウは 3600 秒のままです。範囲 1〜86400（1 日）。デフォルト 60。"
 }

@@ -599,5 +599,9 @@
   "tooltip.avaritia.compressor_lock.message_2": "§e[Нейтронний компресор]§f Рецепт розблоковано",
   "tooltip.avaritia.compressor_lock.message_3": "§c[Нейтронний компресор]§f Будь ласка спочатку додайте складники рецепта",
   "message.avaritia.neutron_ring.legacy_recovered": "Recovered stored items from the old Neutron Ring inventory.",
-  "message.avaritia.neutron_ring.legacy_pending": "Could not fit %s recovered Neutron Ring item stacks. They remain stored until you have inventory space."
+  "message.avaritia.neutron_ring.legacy_pending": "Could not fit %s recovered Neutron Ring item stacks. They remain stored until you have inventory space.",
+  "config.avaritia.ward.respawn_gate": "Шлюз відродження",
+  "config.avaritia.ward.respawn_gate.tooltip": "Блокує кероване відродження: сутності, які ви щойно вбили, не можуть знову увійти у свій вимір протягом вікна. Типово вимкнено — тримайте вимкненим або зменшіть вікно, якщо випадково вбиваєте дружніх мобів. Вікно фіксується на момент реєстрації; подальша зміна не впливає на вже зареєстровані записи.",
+  "config.avaritia.respawn_gate_window_seconds": "Вікно шлюзу відродження (секунди)",
+  "config.avaritia.respawn_gate_window_seconds.tooltip": "Скільки секунд після вбивства блокується спавн того ж типу. Фіксується на момент реєстрації: якщо A зареєстровано на 3600 с, а ви змінюєте це на 1 с, вікно A залишається 3600 с. Діапазон 1~86400 (одна доба). Типово 60."
 }

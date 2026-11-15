@@ -100,6 +100,10 @@ public class ModConfig {
     public static final ForgeConfigSpec.BooleanValue wardAim;
     /** 防视角锁定进阶：相机层偏离校正（对付只改相机不改朝向字段的实现）。 */
     public static final ForgeConfigSpec.BooleanValue wardAimCamera;
+    /** 补位复活截断闸：判死登记窗口期内，同类型同维度的替身实体进不了世界。默认关闭。 */
+    public static final ForgeConfigSpec.BooleanValue wardRespawnGate;
+    /** 补位复活闸的拦截窗口（秒）：登记时刻固化，中途改配置不影响已登记条目。1 ~ 86400（一天）。 */
+    public static final ForgeConfigSpec.IntValue respawnGateWindowSeconds;
     /** 超级攻击：探测目标血量存储位置，直接写存储绕过它自己的伤害规则。 */
     public static final ForgeConfigSpec.BooleanValue killSuperAttack;
 
@@ -121,6 +125,7 @@ public class ModConfig {
                 case "mobility" -> wardMobility;
                 case "aim" -> wardAim;
                 case "aim_camera" -> wardAimCamera;
+                case "respawn_gate" -> wardRespawnGate;
                 default -> null;
             };
             return value == null ? null : value.get();
@@ -231,6 +236,10 @@ public class ModConfig {
                 "config.avaritia.ward.aim.tooltip");
         wardAimCamera = buildBoolean(common, "config.avaritia.ward.aim_camera", false,
                 "config.avaritia.ward.aim_camera.tooltip");
+        wardRespawnGate = buildBoolean(common, "config.avaritia.ward.respawn_gate", false,
+                "config.avaritia.ward.respawn_gate.tooltip");
+        respawnGateWindowSeconds = buildInt(common, "config.avaritia.respawn_gate_window_seconds", 60, 1, 86400,
+                "config.avaritia.respawn_gate_window_seconds.tooltip");
         killSuperAttack = buildBoolean(common, "config.avaritia.kill_super_attack", true,
                 "config.avaritia.kill_super_attack.tooltip");
         common.pop();

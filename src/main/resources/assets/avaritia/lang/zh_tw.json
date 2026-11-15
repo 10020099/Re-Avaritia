@@ -680,5 +680,9 @@
   "gui.avaritia.infinity_bucket.clear_filter": "清除篩選",
   "gui.avaritia.infinity_bucket.list_hint": "拿起生物桶，右鍵清單存入；拿起空桶右鍵生物取出。流體容器在流體頁右鍵取放。",
   "message.avaritia.neutron_ring.legacy_recovered": "已從舊版納須彌戒指物品欄恢復儲存物品。",
-  "message.avaritia.neutron_ring.legacy_pending": "有 %s 組恢復物品無法放入背包，將繼續保存直到有空位。"
+  "message.avaritia.neutron_ring.legacy_pending": "有 %s 組恢復物品無法放入背包，將繼續保存直到有空位。",
+  "config.avaritia.ward.respawn_gate": "防復活閘",
+  "config.avaritia.ward.respawn_gate.tooltip": "補位復活截斷閘：截斷「判死後被管理器按週期重造」的替身實體（新 UUID 的補位型復活，與同 UUID 的存檔快照復活互補）。開啟後，被你判死的實體類型在其維度內、窗口期內無法再次進入世界。預設關閉——誤殺友好生物或需要頻繁刷怪時請保持關閉或調小窗口。窗口時長在登記時刻固化：中途修改不影響已登記條目。",
+  "config.avaritia.respawn_gate_window_seconds": "防復活閘窗口（秒）",
+  "config.avaritia.respawn_gate_window_seconds.tooltip": "判死後攔截同類型實體再次生成的時長，按秒計。登記時刻固化：比如 A 按 3600 秒登記後，你把這裡改成 1 秒，A 的窗口仍然是 3600 秒，新判死的 B 才是 1 秒。範圍 1~86400（一天）。預設 60。"
 }

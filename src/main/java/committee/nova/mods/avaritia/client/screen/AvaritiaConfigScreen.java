@@ -265,6 +265,17 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.ward.aim_camera.tooltip"),
                 ModConfig.wardAimCamera::set, ModConfig.wardAimCamera);
 
+        // 防复活闸：截断「判死后被管理器按 tick 补位重造」的替身实体。默认关闭；
+        // 窗口秒数在登记时刻固化——中途改时长不影响已登记条目（A 按 3600s 登记，
+        // 中途改成 1s，A 仍然是 3600s）。
+        addBooleanEntry("ward.respawn_gate", ModConfig.wardRespawnGate,
+                Component.translatable("config.avaritia.ward.respawn_gate.tooltip"),
+                ModConfig.wardRespawnGate::set, ModConfig.wardRespawnGate);
+
+        addIntEntry("respawn_gate_window_seconds", ModConfig.respawnGateWindowSeconds, 1, 86400,
+                Component.translatable("config.avaritia.respawn_gate_window_seconds.tooltip"),
+                ModConfig.respawnGateWindowSeconds::set, ModConfig.respawnGateWindowSeconds);
+
         // ---- 击杀回退（直写血量不生效时的后续手段）----
         addCategoryHeader("config.avaritia.category.kill_fallback");
 
@@ -351,6 +362,8 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.wardMobility.set(ModConfig.wardMobility.getDefault());
         ModConfig.wardAim.set(ModConfig.wardAim.getDefault());
         ModConfig.wardAimCamera.set(ModConfig.wardAimCamera.getDefault());
+        ModConfig.wardRespawnGate.set(ModConfig.wardRespawnGate.getDefault());
+        ModConfig.respawnGateWindowSeconds.set(ModConfig.respawnGateWindowSeconds.getDefault());
 
         // 恢复默认也是一次改动，同样要立刻刷新，否则要重启才生效
         refreshWards();

@@ -130,6 +130,9 @@ public final class InfinityWard {
         HURT_WARD = layerFlag("hurt");
         DIM_WARD = layerFlag("dim");
         BYTE_WARD = layerFlag("byte");
+        // 补位复活闸：独立开关（配置键 respawn_gate，默认 false）；
+        // 跟随超级防御总闸，JVM 参数 -Davaritia.ward.respawn_gate 可单关。
+        RESPAWN_GATE_WARD = flag("respawn_gate", false);
     }
 
     /**
@@ -258,6 +261,20 @@ public final class InfinityWard {
 
     /** 开关：字节码层方法守卫（launch plugin AFTER 注入的运行时闸门）。 */
     public static boolean BYTE_WARD = layerFlag("byte");
+
+    /**
+     * 开关：补位复活截断闸（{@code RespawnGateWard}）。
+     *
+     * <p>截断「管理器按 tick 重造实体」这一类复活：判死登记窗口期内，
+     * 同类型同维度的替身实体进不了世界（{@code EntityJoinLevelEvent} 取消）。
+     * 与 {@code PersistPurge}（同 UUID 存档快照重现）互补。</p>
+     *
+     * <p><b>默认关</b>——一般玩法用不上，误杀友方 / 频繁刷怪的玩家按需开。
+     * 跟随超级防御总闸；JVM 参数 {@code -Davaritia.ward.respawn_gate=true} 可单独开。
+     * 窗口秒数由 {@code ModConfig.respawnGateWindowSeconds} 控制（1~86400），
+     * 登记时刻固化，中途改配置不影响已登记条目。</p>
+     */
+    public static boolean RESPAWN_GATE_WARD = false;
 
     public static boolean isProtected(Entity entity) {
         return entity instanceof LivingEntity living && isProtected(living);

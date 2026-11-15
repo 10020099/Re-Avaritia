@@ -789,5 +789,9 @@
   "config.avaritia.kill_fallback_timeout_seconds": "击杀回退：超时秒数",
   "config.avaritia.kill_fallback_timeout_seconds.tooltip": "回退管线多久仍未推进则放弃",
   "config.avaritia.category.ward_switch": "无尽套防护 · 机制开关",
-  "config.avaritia.category.kill_fallback": "寰宇剑 · 击杀回退"
+  "config.avaritia.category.kill_fallback": "寰宇剑 · 击杀回退",
+  "config.avaritia.ward.respawn_gate": "防复活闸",
+  "config.avaritia.ward.respawn_gate.tooltip": "补位复活截断闸：截断「判死后被管理器按周期重造」的替身实体（新 UUID 的补位型复活，与同 UUID 的存档快照复活互补）。开启后，被你判死的实体类型在其维度内、窗口期内无法再次进入世界。默认关闭——误杀友方生物或需要频繁刷怪时请保持关闭或调小窗口。窗口时长在登记时刻固化：中途修改不影响已登记条目。",
+  "config.avaritia.respawn_gate_window_seconds": "防复活闸窗口（秒）",
+  "config.avaritia.respawn_gate_window_seconds.tooltip": "判死后拦截同类型实体再次生成的时长，按秒计。登记时刻固化：比如 A 按 3600 秒登记后，你把这里改成 1 秒，A 的窗口仍然是 3600 秒，新判死的 B 才是 1 秒。范围 1~86400（一天）。默认 60。"
 }

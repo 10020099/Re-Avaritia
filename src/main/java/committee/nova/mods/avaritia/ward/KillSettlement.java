@@ -135,6 +135,10 @@ public final class KillSettlement {
         }
         SETTLED.put(id, now + SETTLE_TTL);
 
+        // 补位复活闸：登记这次判死，窗口期内同类型同维度的「替身」进不了世界。
+        // 到期时间在登记那一刻按当时的窗口配置固化（之后改配置不影响本条目）。
+        RespawnGateWard.record(level, victim.getType(), now);
+
         Player player = killer instanceof Player p ? p : null;
 
         // 先把归属写进实体本身。后面两个掉落方法都读这两个字段：

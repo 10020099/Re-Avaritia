@@ -789,5 +789,9 @@
   "config.avaritia.kill_fallback_timeout_seconds": "Kill Fallback: Timeout",
   "config.avaritia.kill_fallback_timeout_seconds.tooltip": "Give up if the fallback pipeline makes no progress in this time",
   "config.avaritia.category.ward_switch": "Infinite Set Ward · Switches",
-  "config.avaritia.category.kill_fallback": "Infinity Sword · Kill Fallback"
+  "config.avaritia.category.kill_fallback": "Infinity Sword · Kill Fallback",
+  "config.avaritia.ward.respawn_gate": "Respawn Gate",
+  "config.avaritia.ward.respawn_gate.tooltip": "Blocks manager-driven respawn: entities freshly killed by you cannot re-enter their dimension within the window (counterpart of PersistPurge, which handles same-UUID archive revivals). Default off — keep it off or shrink the window if you accidentally kill friendly mobs or need frequent spawner farming. The window is fixed at registration time; changing it later does not affect already-registered entries.",
+  "config.avaritia.respawn_gate_window_seconds": "Respawn Gate Window (seconds)",
+  "config.avaritia.respawn_gate_window_seconds.tooltip": "How long same-type spawns are blocked after a kill, in seconds. Fixed at registration time: e.g. if A was registered at 3600s and you change this to 1s, A's window stays 3600s; only newly-registered B uses 1s. Range 1~86400 (one day). Default 60."
 }

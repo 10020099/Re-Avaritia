@@ -8,9 +8,13 @@ import committee.nova.mods.avaritia.ward.IdentityWard;
 import committee.nova.mods.avaritia.ward.InfinityWard;
 import committee.nova.mods.avaritia.ward.KickWard;
 import committee.nova.mods.avaritia.ward.MaidCompat;
+import committee.nova.mods.avaritia.ward.RespawnGateWard;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -183,6 +187,28 @@ public final class InfinityWardHandler {
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         KickWard.onServerStopping();
+        RespawnGateWard.clear();
+    }
+
+    /**
+     * 补位复活截断闸：判死登记窗口期内，同类型 + 同维度的实体进不了世界。
+     *
+     * <p>只拦服务端实体加载；登记表为空 / 开关关闭时是 O(1) 直接放行，
+     * 对正常刷怪（刷怪笼 / 自然生成 / 剧情召唤）零影响——它们的生成
+     * 不落在「刚判死同类型 + 同维度 + 窗口内」这个交集上。</p>
+     */
+    @SubscribeEvent
+    public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide() || !(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        Entity joining = event.getEntity();
+        if (joining instanceof ServerPlayer) {
+            return;
+        }
+        if (RespawnGateWard.shouldBlock(joining.getType(), level.dimension(), level.getGameTime())) {
+            event.setCanceled(true);
+        }
     }
 
     /** 服务器启动完成：复位防踢状态。 */
