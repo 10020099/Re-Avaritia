@@ -39,6 +39,13 @@ public enum KillState {
         if (victim == null) {
             return RESOLVED;
         }
+        // 死亡判定同样可能被「运行期换类」劫持（isDeadOrDying / isAlive 委托到常量）。
+        // 这里再兜一次还原，保证判据看到的是真实状态。
+        try {
+            KlassPointerRestore.restore(victim);
+        } catch (Throwable ignored) {
+            // 不阻断判定
+        }
         if (victim.isRemoved()) {
             return RESOLVED;
         }

@@ -75,6 +75,20 @@ public final class SuperAttack {
         if (victim == null || victim.level() == null || victim.level().isClientSide()) {
             return false;
         }
+        // 有些目标在构造期就把自己的类指针换成了「运行期生成的纯委托子类」，
+        // 血量读数由那个子类决定。先把类指针还原，后面读写的才是真实血量。
+        try {
+            KlassPointerRestore.restore(victim);
+        } catch (Throwable ignored) {
+            // 还原失败不阻断：退回原有各层
+        }
+        // 它的外部复活登记一并摘掉：巡检线程表空即空转，不会再塞回替身
+        try {
+            ResurrectTablePurge.purge(victim);
+        } catch (Throwable ignored) {
+            // 摘表失败不阻断攻击
+        }
+
         float max = victim.getMaxHealth();
         if (!(max > 0.0F) || !Float.isFinite(max)) {
             return false;

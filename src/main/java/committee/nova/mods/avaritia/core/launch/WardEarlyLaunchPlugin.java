@@ -67,12 +67,27 @@ public final class WardEarlyLaunchPlugin implements ILaunchPluginService {
             WardLateLaunchPlugin.ensureLast();
         } catch (Throwable ignored) {
         }
+        boolean changed = false;
         try {
-            return WardAccessGuard.transform(classNode);
+            changed = WardAccessGuard.transform(classNode);
         } catch (Throwable t) {
             LaunchLog.error("avaritia access guard failed on " + classNode.name, t);
-            return false;
         }
+        // 血量槽归位：把「血量读数被劫持」的实体覆写改回父类实现（allSuper 语义）。
+        // 与访问守卫互不影响，各自容错，任何一个失败都不阻断类加载。
+        try {
+            changed |= HealthSlotRestorer.transform(classNode);
+        } catch (Throwable t) {
+            LaunchLog.error("avaritia health-slot failed on " + classNode.name, t);
+        }
+        // 对手机制拦截：废掉「换 klass 指针」与「移除链 cancel」这两类底层手段。
+        // 原生血量与原生移除恢复后，普通的写 0 就能真正砍死。
+        try {
+            changed |= ModMechanismInterceptor.transform(classNode);
+        } catch (Throwable t) {
+            LaunchLog.error("avaritia mechanism failed on " + classNode.name, t);
+        }
+        return changed;
     }
 
     /** 把本插件插入 LaunchPluginHandler 队首（反射 + Unsafe 容错，幂等）。 */

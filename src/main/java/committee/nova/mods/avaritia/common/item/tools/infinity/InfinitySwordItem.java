@@ -1,5 +1,8 @@
 package committee.nova.mods.avaritia.common.item.tools.infinity;
 
+import committee.nova.mods.avaritia.ward.HealthConsistency;
+
+
 import committee.nova.mods.avaritia.Const;
 import committee.nova.mods.avaritia.api.iface.ISwitchable;
 import committee.nova.mods.avaritia.api.iface.IToolTransform;
@@ -67,6 +70,10 @@ import java.util.List;
  * Version: 1.0
  */
 public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISwitchable, IUndamageable, IToolTransform {
+
+    /** 一次性血量诊断去重（每实体只打一条）。 */
+    private static final java.util.Set<java.util.UUID> DIAGNOSED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
 
     /**
      * 「本类的 die() 已经自带死亡事件」标记。
@@ -280,6 +287,17 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                     t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
         }
 
+        // ---- L0.5：血条推空（写它自己的累积伤害值）----
+        // 血条进度 = (上限 − 累积值)/上限，与 health 无关；只写它自己的那个值，
+        // 让它自己进入「血空了」的判定，不越权碰移除。
+        try {
+            committee.nova.mods.avaritia.ward.ExistenceDrain.drain(victim);
+        } catch (Throwable t) {
+            Const.LOGGER.warn("超级攻击 L0.5: {} 执行异常 —— {}: {}",
+                    victim.getName().getString(),
+                    t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+        }
+
         // ---- L1：表面血量（最轻的一层；自证 = 血是我们推空的）----
         float before = victim.getHealth();
         try {
@@ -293,6 +311,22 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             KillState.latch(victim);
             return true;
         }
+        // ★ 一次性诊断：区分「改写没生效」和「写进去了但读数不是那个槽」。
+        // 只对 L1 没成功的实体各打一条，用来定位 getHealth / 同步槽 / setHealth 三者的关系。
+        if (before > 0.0F && victim.getHealth() > 0.0F && DIAGNOSED.add(victim.getUUID())) {
+            try {
+                Float slot = HealthConsistency.storedHealth(victim);
+                Const.LOGGER.info("L1 诊断: class={} max={} 进入={} 写0后={} 同步槽={}",
+                        victim.getClass().getName(),
+                        String.valueOf(victim.getMaxHealth()),
+                        String.valueOf(before),
+                        String.valueOf(victim.getHealth()),
+                        String.valueOf(slot));
+            } catch (Throwable ignored) {
+                // 诊断本身不能影响流程
+            }
+        }
+
         if (before > 0.0F && victim.getHealth() <= 0.0F) {
             // L1 自证成功：写前有血、写后无血 —— 停，不碰存储层与上限
             Const.LOGGER.info("超级攻击: {} 命中 L1（表面血量）", victim.getName().getString());
@@ -388,11 +422,13 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         } catch (Throwable ignored) {
             // 目标拦截 hurt：交给下面的兜底判断
         }
-        if (KillState.of(victim) == KillState.RESOLVED) {
-            // 它自己进了死亡流程（含死亡演出）→ 到此为止：不强制、不移除、不结算
+        // 判据必须是「真的走了死亡流程」：die() 才会置 dead、移除才会置 removed。
+        // 不能用 isDeadOrDying / KillState——health 已经是 0，它们恒为真，会把
+        // 「根本没进死亡流程」误判成「已解决」，兜底判死就永远不会执行。
+        if (victim.dead || victim.isRemoved()) {
             return;
         }
-        // 血空但不认死 → 强制判死兜底；这类目标通常还有防移除，补移除也一并安排
+        // 血空但没走死亡流程 → 强制判死兜底；补移除一并安排
         this.die(victim, source);
         try {
             VanillaKill.awaitRemoval(victim);
@@ -564,6 +600,13 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             }
 
             victim.dead = true;
+            // 判死之后先把外部复活登记摘掉：这类「不死保险」用独立线程硬塞实体回世界，
+            // 不走加入事件，事件闸门看不到它。表空后线程自动空转。
+            try {
+                committee.nova.mods.avaritia.ward.ResurrectTablePurge.purge(victim);
+            } catch (Throwable ignored) {
+                // 摘表失败不影响本次结算
+            }
             victim.getCombatTracker().recheckStatus();
             Level level = victim.level();
             if (level instanceof ServerLevel serverlevel) {
@@ -578,6 +621,19 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             }
 
             victim.setPose(Pose.DYING);
+
+            // 它把「能不能死」做成了一道布尔闸：世界实体表回调、区块跟踪、tick 表、
+            // setRemoved/isRemoved 全部先读这道闸，闸不开就 cancel。这里直接把闸打开，
+            // 让它自己的注入放行原版移除——这是让它「自己认死」的最短路径。
+            try {
+                if (!committee.nova.mods.avaritia.ward.DeathGateOpener.open(victim)
+                        && !victim.isRemoved()) {
+                    Const.LOGGER.info("击杀收尾: {} 的死亡闸未能放行移除，留待移除层重试",
+                        victim.getName().getString());
+                }
+            } catch (Throwable ignored) {
+                // 开闸失败不影响结算
+            }
         }
     }
 

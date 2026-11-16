@@ -38,6 +38,7 @@ public final class KillFallbackHandler {
             return;
         }
         KillFallback.tickAll(server);
+        committee.nova.mods.avaritia.ward.ExistenceDrain.tickAll(server);
         // 移除收尾：给目标一段自然死亡时间，过了还没走才算它把这步也拦了
         VanillaKill.tick(server);
     }
