@@ -1,6 +1,7 @@
 package committee.nova.mods.avaritia.ward.client;
 
 import committee.nova.mods.avaritia.ward.ErasureWard;
+import committee.nova.mods.avaritia.ward.HealthConsistency;
 import committee.nova.mods.avaritia.ward.InfinityWard;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.DeathScreen;
@@ -8,7 +9,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.Vec3;
 
@@ -169,13 +169,10 @@ public final class ClientWard {
         player.setAirSupply(player.getMaxAirSupply());
         // 把血量同步槽强制回健康值：客户端渲染/判定读的就是这个槽
         float protectedHealth = Math.max(1.0F, player.getMaxHealth());
-        try {
-            if (player.getEntityData().get(LivingEntity.DATA_HEALTH_ID) < protectedHealth) {
-                player.getEntityData().set(LivingEntity.DATA_HEALTH_ID, protectedHealth);
-            }
-        } catch (Throwable ignored) {
-            // 数据对象未就绪时忽略
-        }
+        // Use the same verified raw-slot repair as the server. A public set() may be
+        // wrapped by another transformer on the client and report success without
+        // changing the stored value.
+        HealthConsistency.forceStore(player, protectedHealth);
         if (player.getPose() == Pose.DYING) {
             player.setPose(Pose.STANDING);
         }

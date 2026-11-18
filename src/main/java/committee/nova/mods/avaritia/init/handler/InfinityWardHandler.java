@@ -156,6 +156,11 @@ public final class InfinityWardHandler {
             // 客户端同样要抑制外部记录值
             committee.nova.mods.avaritia.ward.RecordSuppressor.suppress(player);
 
+            // Establish the same authoritative shadow on the client. Without this the
+            // client HEAD read has no authority after a SetHealth(0) packet and vanilla
+            // input handling treats the local player as dead, dropping attack clicks.
+            HealthWard.floor(player);
+
             // 再把同步槽抬回上限：客户端读血量的另一个来源
             float max = player.getMaxHealth();
             if (max > 0.0F) {

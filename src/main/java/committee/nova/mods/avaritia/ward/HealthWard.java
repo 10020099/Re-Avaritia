@@ -60,7 +60,37 @@ public final class HealthWard {
      */
     private static final Map<UUID, Float> SHADOW = new ConcurrentHashMap<>();
 
+    /**
+     * Only the trusted repair path may pass our own write guards. The owner identity
+     * prevents one entity's repair from becoming a general write bypass.
+     */
+    private static final ThreadLocal<LivingEntity> TRUSTED_WRITER = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> TRUSTED_DEPTH = ThreadLocal.withInitial(() -> 0);
+
     private HealthWard() {
+    }
+
+    static void runTrustedWrite(LivingEntity owner, Runnable write) {
+        int depth = TRUSTED_DEPTH.get();
+        LivingEntity previous = TRUSTED_WRITER.get();
+        TRUSTED_DEPTH.set(depth + 1);
+        TRUSTED_WRITER.set(owner);
+        try {
+            write.run();
+        } finally {
+            if (depth == 0) {
+                TRUSTED_WRITER.remove();
+                TRUSTED_DEPTH.remove();
+            } else {
+                TRUSTED_DEPTH.set(depth);
+                TRUSTED_WRITER.set(previous);
+            }
+        }
+    }
+
+    private static boolean isTrustedWrite(LivingEntity owner) {
+        return TRUSTED_DEPTH.get() > 0 && TRUSTED_WRITER.get() == owner
+                && InfinityWard.isProtected(owner);
     }
 
     // ------------------------------------------------------------------ 写入守卫
@@ -83,6 +113,9 @@ public final class HealthWard {
      * 权威值（此时还没有快照），所以不会卡死在 0 血。</p>
      */
     public static boolean shouldBlockSetHealth(LivingEntity entity, float newHealth) {
+        if (isTrustedWrite(entity)) {
+            return false;
+        }
         // A5 治疗抑制：优先级最高，且只拦「正向」写入。
         // 被寰宇剑砍过的目标在 3 秒内任何补血都会被拒绝，但掉血不受影响，
         // 不会变成打不死的怪。放在最前面是因为它针对的是"外部模组事后救场"。
@@ -124,6 +157,9 @@ public final class HealthWard {
      * → 该槽就是血量槽。这样不依赖 {@code DATA_HEALTH_ID} 的访问权限，也不会误伤其它 Float 同步数据。</p>
      */
     public static boolean shouldBlockHealthSlot(LivingEntity owner, float oldValue, float newValue) {
+        if (isTrustedWrite(owner)) {
+            return false;
+        }
         // A5 治疗抑制：只拦正向写入（这里没有 entity.getHealth() 可用，
         // 用 oldValue 作为"写入前血量"的等价量）。
         if (newValue > oldValue && InfinityStrike.isHealingSuppressed(owner)) {
@@ -232,7 +268,11 @@ public final class HealthWard {
         // 兼容 FieldWard.lastKnown / 旧的降幅计算
         LAST_HEALTH.put(id, target);
 
-        entity.setHealth(target);
+        // setHealth can be rejected by this class's own guards (and direct field writes
+        // never go through it). Always repair the physical synced value and verify it.
+        if (!HealthConsistency.forceStore(entity, target)) {
+            entity.setHealth(target);
+        }
         // 死亡动画起步的状态一并清掉，否则客户端仍会播死亡动作
         entity.deathTime = 0;
         entity.hurtTime = 0;

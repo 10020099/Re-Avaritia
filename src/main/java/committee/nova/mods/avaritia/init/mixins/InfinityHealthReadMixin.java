@@ -54,6 +54,33 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(LivingEntity.class)
 public abstract class InfinityHealthReadMixin {
 
+    /**
+     * Authority at the method entry. Return-value transformers run before the original
+     * return instruction, so a RETURN-only guard can still be lowered afterwards.
+     * Returning the authority here prevents those later transformer branches from
+     * observing or rewriting the health value at all.
+     */
+    @Inject(method = "getHealth", at = @At("HEAD"), cancellable = true)
+    private void avaritia$readAuthorityAtHead(CallbackInfoReturnable<Float> cir) {
+        if (!InfinityWard.HEALTH_READ_WARD || !InfinityWard.HEALTH_AUTHORITY) {
+            return;
+        }
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (!InfinityWard.hasFullSet(self)) {
+            return;
+        }
+        float authority = HealthWard.shadowOf(self);
+        if (!(authority > 0.0F)) {
+            // On the client the shadow may not exist yet when the first SetHealth packet
+            // arrives. Full-lock authority is the maximum health, so use it as the
+            // entry fallback instead of exposing the packet's zero to input handling.
+            authority = self.getMaxHealth();
+        }
+        if (authority > 0.0F && Float.isFinite(authority)) {
+            cir.setReturnValue(authority);
+        }
+    }
+
     @Inject(method = "getHealth", at = @At("RETURN"), cancellable = true)
     private void avaritia$readAuthority(CallbackInfoReturnable<Float> cir) {
         if (!InfinityWard.HEALTH_READ_WARD) {

@@ -60,7 +60,8 @@
     "InfinityServerChunkCacheWardMixin",
     "InfinityServerLevelWardMixin",
     "InfinityEntityLookupWardMixin",
-    "InfinityEntitySectionWardMixin"
+    "InfinityEntitySectionWardMixin",
+    "InfinityEntitySaveHealthMixin"
   ],
   "client": [
     "ItemRendererMixin",

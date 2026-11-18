@@ -37,8 +37,11 @@ public abstract class InfinitySyncedHealthReadMixin {
         if (!InfinityWard.HEALTH_READ_WARD) {
             return;
         }
+        if (key != LivingEntity.DATA_HEALTH_ID) {
+            return;
+        }
         Object value = cir.getReturnValue();
-        if (!(value instanceof Float health) || health > 0.0F) {
+        if (!(value instanceof Float health)) {
             return;
         }
         SynchedEntityData self = (SynchedEntityData) (Object) this;
@@ -46,11 +49,15 @@ public abstract class InfinitySyncedHealthReadMixin {
         if (owner == null || !InfinityWard.hasFullSet(owner)) {
             return;
         }
-        // 值匹配确认这是血量槽，避免把别的 Float 数据也抬到 1
-        Float stored = SyncedDataAccess.storedFloat(self, key);
-        if (stored == null || Math.abs(stored - health) > 1.0E-4F) {
-            return;
+        float authority = HealthWard.shadowOf(owner);
+        if (!(authority > 0.0F)) {
+            authority = owner.getMaxHealth();
         }
-        cir.setReturnValue((T) Float.valueOf(HealthWard.readFloor()));
+        if (!(authority > 0.0F) || !Float.isFinite(authority)) {
+            authority = HealthWard.readFloor();
+        }
+        if (health < authority) {
+            cir.setReturnValue((T) Float.valueOf(authority));
+        }
     }
 }

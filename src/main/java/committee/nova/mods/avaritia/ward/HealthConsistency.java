@@ -150,6 +150,24 @@ public final class HealthConsistency {
         boolean collapsed = reported < max * 0.5F && max > 0.0F;
         boolean mismatch = stored != null && stored - reported > EPS;
 
+        // Full-lock semantics: a lower external value is never allowed to persist while
+        // waiting for a tolerance window. Full lock means zero accepted degradation.
+        if (InfinityWard.HEALTH_FULL_LOCK && max > 0.0F
+                && (collapsed || mismatch
+                || stored != null && stored < max - EPS
+                || reported < max - EPS)) {
+            float target = Math.max(1.0F, max);
+            forceStore(entity, target);
+            entity.setHealth(target);
+            entity.deathTime = 0;
+            entity.hurtTime = 0;
+            if (REPORTED.putIfAbsent(id, Boolean.TRUE) == null) {
+                Const.LOGGER.info("血量防护: {} 检测到外部低血量（读数={} 槽={} 上限={}），恢复后真实槽={}",
+                        entity.getName().getString(), reported, stored, max, storedHealth(entity));
+            }
+            return true;
+        }
+
         if (collapsed || mismatch) {
             int n = DRIFT.merge(id, 1, Integer::sum);
             if (n < TOLERANCE_TICKS) {
@@ -174,19 +192,13 @@ public final class HealthConsistency {
 
     /** 直接读同步槽里的原始血量；读不到返回 {@code null}。 */
     public static Float storedHealth(LivingEntity entity) {
-        // ★ 用公开 API，不用反射读 DataItem.value。
-        //
-        // 原版 getHealth() 的实现就是：
-        //     return (Float) this.entityData.get(DATA_HEALTH_ID);
-        //
-        // 「让读数撒谎」的那类手法是在 getHealth() 外面套一层包装
-        // （改写方法体 / 覆写成读自己的表），夹的是【返回值】。
-        // entityData.get(...) 本身不受影响，返回的永远是槽里的真值。
-        //
-        // 之前这里反射读 DataItem.value，问题有两个：
-        //   1) 同步数据对象的类可能被换掉，字段偏移全部错位，读到 null；
-        //   2) 依赖私有字段名，一旦读不到就静默返回 null，
-        //      调用方以为"没有数据"，其实数据就在 get() 里。
+        // Read the physical DataItem value first. The public get() path is useful as a
+        // fallback, but its return can be redirected by another runtime transformer.
+        Float raw = committee.nova.mods.avaritia.ward.SyncedDataAccess.storedFloat(
+                entity.getEntityData(), LivingEntity.DATA_HEALTH_ID);
+        if (raw != null) {
+            return raw;
+        }
         try {
             return entity.getEntityData().get(LivingEntity.DATA_HEALTH_ID);
         } catch (Throwable ignored) {
@@ -207,12 +219,17 @@ public final class HealthConsistency {
      * @return true = 写入成功
      */
     public static boolean forceStore(LivingEntity entity, float value) {
-        // 首选：公开 API
+        // Preferred path: the public setter, opened only for this exact owner while our
+        // own write guards are active. Public success is not trusted by itself.
         try {
-            entity.getEntityData().set(LivingEntity.DATA_HEALTH_ID, Float.valueOf(value));
-            return true;
+            HealthWard.runTrustedWrite(entity, () -> {
+                entity.getEntityData().set(LivingEntity.DATA_HEALTH_ID, Float.valueOf(value));
+            });
         } catch (Throwable ignored) {
-            // 落到反射后备
+            // The reflective fallback below is still attempted.
+        }
+        if (isStored(entity, value)) {
+            return true;
         }
 
         if (ITEMS_BY_ID == null || DATA_ITEM_VALUE == null) {
@@ -235,10 +252,16 @@ public final class HealthConsistency {
             if (DATA_IS_DIRTY != null) {
                 DATA_IS_DIRTY.setBoolean(data, true);
             }
-            return true;
         } catch (Throwable ignored) {
             return false;
         }
+        // Verify against the physical value, not against a method return or setter result.
+        return isStored(entity, value);
+    }
+
+    private static boolean isStored(LivingEntity entity, float value) {
+        Float current = storedHealth(entity);
+        return current != null && Math.abs(current - value) <= EPS;
     }
 
     public static void forget(UUID id) {
