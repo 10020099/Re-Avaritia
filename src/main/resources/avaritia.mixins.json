@@ -26,6 +26,7 @@
     "InfinitySyncedHealthReadMixin",
     "NetherWartBlockMixin",
     "PlayerMixin",
+    "InfinityEatWhenFullMixin",
     "RecipeManagerMixin",
     "ReloadableServerResourcesMixin",
     "ServerPlayerGameModeAccessor",

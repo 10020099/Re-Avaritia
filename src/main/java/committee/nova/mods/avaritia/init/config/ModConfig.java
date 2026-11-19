@@ -45,6 +45,21 @@ public class ModConfig {
     public static final ForgeConfigSpec.DoubleValue infinityElytraFlyingSpeed;
     public static final ForgeConfigSpec.DoubleValue infinityElytraFlyingRangeDamage;
     public static final ForgeConfigSpec.BooleanValue InfinityArmorNightVision;
+    /**
+     * 满饱食度也允许进食（无尽四件套佩戴者）。
+     *
+     * <p>无尽套恒定锁满饱食度，原版 {@code Item.use} 里的 {@code canEat} 判定
+     * （{@code abilities.invulnerable || canAlwaysEat || needsFood()}）对佩戴者
+     * 永远不成立——食物根本咬不下去。这不只是"吃不下"：原版进食链上的
+     * <b>统计计数（{@code Stats.ITEM_USED}）、{@code CONSUME_ITEM} 进度触发器、
+     * 食物效果（{@code addEatEffect}）、扣物品</b>全部在 {@code canEat} 之后，
+     * 按食物种类计数加血上限的模组、靠吃东西完成的整合包任务全部被卡住。</p>
+     *
+     * <p>开启后对四件套佩戴者放行 {@code canEat}，其余原版结算原样走：
+     * 饱食度数值本身由 {@code FoodData.eat} 的 {@code min(..., 20)} 封顶、
+     * 恒为 20 不受影响。默认开启。</p>
+     */
+    public static final ForgeConfigSpec.BooleanValue InfinityEatWhenFull;
     public static final ForgeConfigSpec.DoubleValue bootSpeedBase;
     public static final ForgeConfigSpec.DoubleValue bootSpeedFlyingMultiplier;
     public static final ForgeConfigSpec.DoubleValue bootSpeedSwimmingMultiplier;
@@ -205,6 +220,7 @@ public class ModConfig {
         infinityElytraFlyingSpeed = buildDouble(common, "config.avaritia.infinity_elytra_flying_speed", 1.5, 1, 10, "config.avaritia.infinity_elytra_flying_speed.tooltip");
         infinityElytraFlyingRangeDamage = buildDouble(common, "Infinity Elytra Flying Range Damage", 100, 0, 10000, "Infinity Elytra Flying Range Damage");
         InfinityArmorNightVision = buildBoolean(common, "Infinity Open or Off Night Vision", true, "Infinity Armor Night Vision");
+        InfinityEatWhenFull = buildBoolean(common, "config.avaritia.infinity_eat_when_full", true, "config.avaritia.infinity_eat_when_full.tooltip");
         bootSpeedBase = buildDouble(common, "config.avaritia.boot_speed_base", 0.1, 0.01, 1.0, "config.avaritia.boot_speed_base.tooltip");
         bootSpeedFlyingMultiplier = buildDouble(common, "config.avaritia.boot_speed_flying_multiplier", 1.1, 0.1, 5.0, "config.avaritia.boot_speed_flying_multiplier.tooltip");
         bootSpeedSwimmingMultiplier = buildDouble(common, "config.avaritia.boot_speed_swimming_multiplier", 1.2, 0.1, 5.0, "config.avaritia.boot_speed_swimming_multiplier.tooltip");

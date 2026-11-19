@@ -156,6 +156,8 @@
   "config.avaritia.infinity_elytra_flying_speed.tooltip": "無盡鞘翅的飛行速度",
   "config.avaritia.infinity_helmet_night_vision": "無盡頭盔夜視",
   "config.avaritia.infinity_helmet_night_vision.tooltip": "穿戴無盡頭盔是否開啟夜視",
+  "config.avaritia.infinity_eat_when_full": "飽食度全滿也可進食",
+  "config.avaritia.infinity_eat_when_full.tooltip": "無盡四件套穿戴者飽食度恆滿，原版判定導致食物永遠吃不下——按食物計數加血量上限的模組、靠進食觸發的整合包任務全部被卡住。開啟後穿戴者無視飽食度正常進食：咀嚼動畫、扣除物品、進食統計（Stats.ITEM_USED）、進食進度（CONSUME_ITEM）、食物效果全部照常觸發，飽食度數值保持 20 不變。改完立即生效。",
   "config.avaritia.internal_infinity_catalyst_craft": "內部無盡催化劑合成",
   "config.avaritia.internal_infinity_catalyst_craft.tooltip": "無盡催化劑合成是否使用所有奇點",
   "config.avaritia.inventory_rows": "物品欄行數",

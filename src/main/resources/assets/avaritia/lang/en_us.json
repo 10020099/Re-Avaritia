@@ -156,6 +156,8 @@
   "config.avaritia.infinity_elytra_flying_speed.tooltip": "Speed of Infinity Elytra",
   "config.avaritia.infinity_helmet_night_vision": "Infinity Helmet Night Vision",
   "config.avaritia.infinity_helmet_night_vision.tooltip": "Does wearing the Infinity Helmet activate night vision",
+  "config.avaritia.infinity_eat_when_full": "Eat While Full",
+  "config.avaritia.infinity_eat_when_full.tooltip": "Wearers of the full Infinity armor set are always at max hunger, so vanilla food checks (canEat) reject every bite - food-count-based max health mods and eat-triggered modpack quests never progress. When enabled, wearers can eat normally regardless of hunger: eating animation, item consumption, ITEM_USED stats, CONSUME_ITEM criteria and food effects all fire as usual while hunger stays at 20. Takes effect immediately.",
   "config.avaritia.internal_infinity_catalyst_craft": "Internal Infinity Catalyst Craft",
   "config.avaritia.internal_infinity_catalyst_craft.tooltip": "Is Infinity Catalyst Craft use all Singularity",
   "config.avaritia.inventory_rows": "Inventory Rows",

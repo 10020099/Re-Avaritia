@@ -188,6 +188,11 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.infinity_helmet_night_vision.tooltip"),
                 ModConfig.InfinityArmorNightVision::set, ModConfig.InfinityArmorNightVision);
 
+        // 满饱食度也允许进食：放行 canEat，让统计/进度/效果/扣物品的完整进食链走通。
+        addBooleanEntry("infinity_eat_when_full", ModConfig.InfinityEatWhenFull,
+                Component.translatable("config.avaritia.infinity_eat_when_full.tooltip"),
+                ModConfig.InfinityEatWhenFull::set, ModConfig.InfinityEatWhenFull);
+
         addDoubleEntry("boot_speed_base", ModConfig.bootSpeedBase, 0.01, 1.0,
                 Component.translatable("config.avaritia.boot_speed_base.tooltip"),
                 ModConfig.bootSpeedBase::set, ModConfig.bootSpeedBase);
@@ -342,6 +347,7 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.infinityElytraFlyingSpeed.set(ModConfig.infinityElytraFlyingSpeed.getDefault());
         ModConfig.infinityElytraFlyingRangeDamage.set(ModConfig.infinityElytraFlyingRangeDamage.getDefault());
         ModConfig.InfinityArmorNightVision.set(ModConfig.InfinityArmorNightVision.getDefault());
+        ModConfig.InfinityEatWhenFull.set(ModConfig.InfinityEatWhenFull.getDefault());
         ModConfig.bootSpeedSwimmingMultiplier.set(ModConfig.bootSpeedSwimmingMultiplier.getDefault());
         ModConfig.bootSpeedBackwardMultiplier.set(ModConfig.bootSpeedBackwardMultiplier.getDefault());
         ModConfig.bootSpeedSprintingMultiplier.set(ModConfig.bootSpeedSprintingMultiplier.getDefault());
