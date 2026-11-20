@@ -1,5 +1,7 @@
 {
-  "tooltip.avaritia.tool.infinity_shield_normal": "通常",
+  "config.avaritia.hide_player_armor": "装備中の防具を非表示",
+  "config.avaritia.hide_player_armor.tooltip": "自分の防具の見た目を隠します。防具の効果と保護は維持されます。",
+  "config.avaritia.infinity_eat_when_full.tooltip": "満腹時でも無限装備一式を着用したまま食事できます。",  "tooltip.avaritia.tool.infinity_shield_normal": "通常",
   "tooltip.avaritia.tool.infinity_shield_defending": "防御",
   "tooltip.avaritia.tool.infinity_shield_definite_defending": "究極防御",
   "tooltip.avaritia.tool.infinity_shield_float": "浮遊",

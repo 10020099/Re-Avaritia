@@ -12,6 +12,8 @@ import net.minecraftforge.fml.ModLoadingContext;
 public class ModConfig {
 
     public static final ForgeConfigSpec COMMON;
+    public static final ForgeConfigSpec CLIENT;
+    public static final ForgeConfigSpec.BooleanValue hidePlayerArmor;
 
     public static final ForgeConfigSpec.BooleanValue isMergeMatterCluster;
     public static final ForgeConfigSpec.IntValue swordRangeDamage;
@@ -176,8 +178,11 @@ public class ModConfig {
     /** 整条回退管线的超时（秒）。到点仍未掉血就放弃并记日志。 */
     public static final ForgeConfigSpec.IntValue killFallbackTimeoutSeconds;
 
-    //SERVER
     static {
+        final var client = new ForgeConfigSpec.Builder();
+        client.comment("Avaritia Client Config");
+        hidePlayerArmor = client.define("config.avaritia.hide_player_armor", false);
+
         final var common = new ForgeConfigSpec.Builder();
         common.comment("Avaritia Common Config");
         common.push("tools");
@@ -283,12 +288,14 @@ public class ModConfig {
         killFallbackTimeoutSeconds = buildInt(common, "config.avaritia.kill_fallback_timeout_seconds", 600, 5, 7200,
                 "config.avaritia.kill_fallback_timeout_seconds.tooltip");
         common.pop();
+        CLIENT = client.build();
         COMMON = common.build();
     }
 
     @SuppressWarnings("removal")
     public static void register() {
         ModLoadingContext.get().registerConfig(net.minecraftforge.fml.config.ModConfig.Type.COMMON, COMMON);
+        ModLoadingContext.get().registerConfig(net.minecraftforge.fml.config.ModConfig.Type.CLIENT, CLIENT);
     }
 
 

@@ -67,6 +67,8 @@
     "InfinityEntitySaveHealthMixin"
   ],
   "client": [
+    "HideLocalPlayerArmorMixin",
+    "HideLocalInfinityArmorMixin",
     "ItemRendererMixin",
     "LocalPlayerMixin",
     "PlayerRendererMixin",

@@ -184,6 +184,11 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.infinity_elytra_flying_damage_range.tooltip"),
                 ModConfig.infinityElytraFlyingRangeDamage::set,ModConfig.infinityElytraFlyingRangeDamage);
 
+        // Hide the player's visible armor without unequipping it or changing its attributes.
+        addBooleanEntry("hide_player_armor", ModConfig.hidePlayerArmor,
+                Component.translatable("config.avaritia.hide_player_armor.tooltip"),
+                ModConfig.hidePlayerArmor::set, ModConfig.hidePlayerArmor);
+
         addBooleanEntry("infinity_helmet_night_vision", ModConfig.InfinityArmorNightVision,
                 Component.translatable("config.avaritia.infinity_helmet_night_vision.tooltip"),
                 ModConfig.InfinityArmorNightVision::set, ModConfig.InfinityArmorNightVision);
@@ -347,6 +352,7 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.infinityElytraFlyingSpeed.set(ModConfig.infinityElytraFlyingSpeed.getDefault());
         ModConfig.infinityElytraFlyingRangeDamage.set(ModConfig.infinityElytraFlyingRangeDamage.getDefault());
         ModConfig.InfinityArmorNightVision.set(ModConfig.InfinityArmorNightVision.getDefault());
+        ModConfig.hidePlayerArmor.set(ModConfig.hidePlayerArmor.getDefault());
         ModConfig.InfinityEatWhenFull.set(ModConfig.InfinityEatWhenFull.getDefault());
         ModConfig.bootSpeedSwimmingMultiplier.set(ModConfig.bootSpeedSwimmingMultiplier.getDefault());
         ModConfig.bootSpeedBackwardMultiplier.set(ModConfig.bootSpeedBackwardMultiplier.getDefault());
@@ -653,8 +659,9 @@ public class AvaritiaConfigScreen extends Screen {
         // 不 save 的话重启就回退（此前本项目一直缺这一步）。
         try {
             ModConfig.COMMON.save();
+            ModConfig.CLIENT.save();
         } catch (Throwable ignored) {
-            // 配置未加载时忽略
+            // Config may not be loaded yet.
         }
         minecraft.setScreen(parent);
     }
