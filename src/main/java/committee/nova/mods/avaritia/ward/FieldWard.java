@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>物品冷却清理：清空 {@code ItemCooldowns} 内部表。</li>
  * </ol>
  *
- * <p>3、4 只对玩家生效——女仆没有对应的数据结构。</p>
+ * <p>本层只对 {@link Player} 生效。TLM 女仆不会进入该领域层的血量识别、属性恢复或物品冷却清理路径。</p>
  */
 public final class FieldWard {
 
@@ -55,14 +55,6 @@ public final class FieldWard {
     private static final int HIT_THRESHOLD = 6;
     /** 判定"精确落回"的距离平方阈值。 */
     private static final double POS_EPSILON_SQ = 1.0E-4D;
-
-    /**
-     * 诊断开关：输出血量变化轨迹，用来定位"掉血不回血"。
-     *
-     * <p>只在血量发生变化或发生修复时打印，正常挂机不会刷屏。
-     * 确认行为正常后可以把这个常量改回 {@code false}。</p>
-     */
-    private static final boolean DEBUG = true;
 
     private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
 
@@ -146,25 +138,10 @@ public final class FieldWard {
             repaired = true;
         }
 
-        // ---- 诊断日志：只在血量变化或发生修复时输出，量很小 ----
-        // 排查"掉血不回血"和"疾跑抖动"用。确认没问题后可以删掉这一段。
-        if (DEBUG && (delta != 0.0F || repaired)) {
-            System.out.println(String.format(
-                    "[avaritia-ward] t=%d name=%s h=%.3f last=%.3f delta=%.3f hits=%d active=%b entry=%.3f ceil=%.3f repaired=%b hurtTime=%d",
-                    now, entity.getName().getString(), health, lastKnown, delta,
-                    state.hitCount, isActive(state, now), state.entryHealth, ceiling, repaired,
-                    entity.hurtTime));
-        }
-
         // ---- 保护 3/4：属性恢复 + 物品冷却清理（仅玩家）----
         if (isActive(state, now) && entity instanceof Player player) {
             boolean attrChanged = restoreAttributes(player, state);
             boolean cdChanged = clearCooldowns(player);
-            if (DEBUG && (attrChanged || cdChanged)) {
-                System.out.println(String.format(
-                        "[avaritia-ward] side-effect name=%s attr=%b cooldown=%b",
-                        player.getName().getString(), attrChanged, cdChanged));
-            }
             repaired |= attrChanged | cdChanged;
         }
 

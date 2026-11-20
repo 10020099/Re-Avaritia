@@ -13,6 +13,7 @@ import committee.nova.mods.avaritia.init.registry.ModDamageTypes;
 import committee.nova.mods.avaritia.init.registry.ModEntities;
 import committee.nova.mods.avaritia.init.registry.ModItems;
 import committee.nova.mods.avaritia.init.registry.ModTags;
+import committee.nova.mods.avaritia.ward.WardGuard;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
@@ -499,6 +500,9 @@ public class ToolUtils {
     public static void sweepAttack(Level level, LivingEntity livingEntity, Entity victim) {
         if (livingEntity instanceof Player player) {
             for (LivingEntity livingentity : level.getEntitiesOfClass(LivingEntity.class, player.getItemInHand(InteractionHand.MAIN_HAND).getSweepHitBox(player, victim))) {
+                if (committee.nova.mods.avaritia.ward.WardGuard.isOwnedMaid(player, livingentity)) {
+                    continue;
+                }
                 double entityReachSq = Mth.square(player.getEntityReach()); // Use entity reach instead of constant 9.0. Vanilla uses bottom center-to-center checks here, so don't update this to use canReach, since it uses closest-corner checks.
                 if (!player.isAlliedTo(livingentity) && (!(livingentity instanceof ArmorStand) || !((ArmorStand) livingentity).isMarker()) && player.distanceToSqr(livingentity) < entityReachSq) {
                     livingentity.knockback(0.6F, Mth.sin(player.getYRot() * ((float) Math.PI / 180F)), -Mth.cos(player.getYRot() * ((float) Math.PI / 180F)));
@@ -546,7 +550,7 @@ public class ToolUtils {
      * @param lightOn    使用闪电
      */
     public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal, boolean lightOn) {
-        aoeAttack(player, range, damage, hurtAnimal, lightOn, null);
+        aoeAttack(player, range, damage, hurtAnimal, lightOn, null, false);
     }
 
     /**
@@ -568,6 +572,14 @@ public class ToolUtils {
     public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal,
                                  boolean lightOn,
                                  @Nullable java.util.function.BiConsumer<LivingEntity, DamageSource> onLivingHit) {
+        aoeAttack(player, range, damage, hurtAnimal, lightOn, onLivingHit, false);
+    }
+
+    /** Sword-only option keeps a player's own tamed TLM maids out of its damage and lightning cohort. */
+    public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal,
+                                 boolean lightOn,
+                                 @Nullable java.util.function.BiConsumer<LivingEntity, DamageSource> onLivingHit,
+                                 boolean protectOwnedMaids) {
         if (player.level().isClientSide) return;
 
         AABB aabb = player.getBoundingBox().inflate(range, range, range);
@@ -577,6 +589,10 @@ public class ToolUtils {
 //                .filter(entity -> entity instanceof LivingEntity)
 //                .filter(entity -> !(entity instanceof Npc))
                 .filter(entity -> {
+                    if (protectOwnedMaids && entity instanceof LivingEntity living
+                            && WardGuard.isOwnedMaid(player, living)) {
+                        return false;
+                    }
                     boolean attack = ModConfig.isSwordAttackItemEntity.get();
                     if (attack == false) {
                         return !(entity instanceof ItemEntity);
@@ -597,6 +613,10 @@ public class ToolUtils {
                     }
                 })
                 .forEach(entity -> {
+                    if (protectOwnedMaids && entity instanceof LivingEntity livingEntity
+                            && WardGuard.isOwnedMaid(player, livingEntity)) {
+                        return;
+                    }
                     // ===== ① 生物 =====
                     if (entity instanceof LivingEntity livingEntity) {
                         if (onLivingHit != null && !(livingEntity instanceof Player)) {

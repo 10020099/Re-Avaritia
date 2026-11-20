@@ -37,9 +37,11 @@ public final class MaidCompat {
     private static final String MAID_MODID = "touhou_little_maid";
     private static final String MAID_CLASS =
             "com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid";
+    private static final String MAIDSPELL_MODID = "touhou_little_maid_spell";
 
     private static volatile Class<?> maidClass;
     private static volatile boolean absent;
+    private static volatile Boolean maidSpellLoaded;
 
     /**
      * 同线程 capability 查询进行中标记。按线程隔离：渲染线程与服务端线程各自独立，
@@ -77,6 +79,26 @@ public final class MaidCompat {
     public static boolean isMaid(LivingEntity entity) {
         Class<?> type = resolveMaidClass();
         return entity != null && type != null && type.isInstance(entity);
+    }
+
+    /** MaidSpell owns its challenge, retired-maid and movement lifecycle when installed. */
+    public static boolean isMaidSpellLoaded() {
+        Boolean cached = maidSpellLoaded;
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            ModList mods = ModList.get();
+            if (mods == null) {
+                return false;
+            }
+            cached = mods.isLoaded(MAIDSPELL_MODID);
+            maidSpellLoaded = cached;
+            return cached;
+        } catch (Throwable ignored) {
+            // ModList may be unavailable during early static initialization; retry later.
+            return false;
+        }
     }
 
     /** Read one vanilla-mapped armor slot from TLM's EAST capability. */

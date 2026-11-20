@@ -235,6 +235,8 @@ public final class VanillaKill {
         }
         // 判死的同时把血条压到 0：玩家要看到「血空掉了」，而不是血条纹丝不动然后整个消失。
         drainBossBar(victim);
+        // put 覆盖旧条目：die() 尾部与 L4/finishNaturally 重复登记时，
+        // 以最后一次为准刷新宽限窗口（重复登记无害）。
         PENDING.put(id, new Pending(victim, id,
                 victim.level().getGameTime() + GRACE_TICKS));
     }
@@ -300,6 +302,16 @@ public final class VanillaKill {
             }
             if (now >= entry.getValue().deadline) {
                 it.remove();
+                // 宽限期内它自己没走完死亡流程（或移除被拦）——这时才动用开闸。
+                // 开闸放在这里而不是 die() 里，是为了让「正常死亡」（无论普通还是
+                // 超级链路杀的）都能走完原版 20 tick 死亡动画：僵尸/女仆妖精被
+                // 误开闸当场删实体、没有冒红倒地动画的事故（2026-11-20 latest.log）
+                // 根源就是开闸发生在判死瞬间。
+                try {
+                    committee.nova.mods.avaritia.ward.DeathGateOpener.open(living);
+                } catch (Throwable ignored) {
+                    // 开闸失败不影响后续强制移除
+                }
                 finish(living);
             }
         }

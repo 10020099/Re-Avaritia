@@ -2,6 +2,7 @@ package committee.nova.mods.avaritia.ward;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
 import java.util.Map;
@@ -370,50 +371,185 @@ public final class HealthWard {
 
     // ---------------------------------------------------------- 最大血量防护
 
-    /** 最大血量基线（{@code Attributes.MAX_HEALTH} 的 baseValue）。 */
-    private static final Map<UUID, Double> MAX_HEALTH_BASE = new ConcurrentHashMap<>();
+    /** Effective MAX_HEALTH baseline, including all attribute modifiers. */
+    private static final Map<UUID, MaxHealthBaseline> MAX_HEALTH_BASE = new ConcurrentHashMap<>();
+
+    private static final class MaxHealthBaseline {
+        double effectiveValue;
+        double baseValue;
+        Double compensatedBase;
+        Map<UUID, ModifierValue> compensatedModifiers;
+
+        MaxHealthBaseline(double effectiveValue, double baseValue) {
+            this.effectiveValue = effectiveValue;
+            this.baseValue = baseValue;
+        }
+    }
+
+    private record ModifierValue(AttributeModifier.Operation operation, double amount) {
+    }
+
+    /** Keep a fresh reference while supported entities are not yet protected. */
+    public static void observeMaxHealthBaseline(LivingEntity entity) {
+        if (entity == null || !InfinityWard.MAX_HEALTH_WARD || InfinityWard.isProtected(entity)) {
+            return;
+        }
+        AttributeInstance attr = entity.getAttribute(Attributes.MAX_HEALTH);
+        if (attr == null) {
+            return;
+        }
+        UUID id = entity.getUUID();
+        MaxHealthBaseline previous = MAX_HEALTH_BASE.get(id);
+        if (previous != null && previous.compensatedBase != null
+                && Math.abs(attr.getBaseValue() - previous.compensatedBase) <= 1.0E-4D) {
+            // The suit was removed. Undo only our own temporary base compensation before
+            // returning ownership of this attribute to the external modifier system.
+            attr.setBaseValue(previous.baseValue);
+        }
+        double effective = attr.getValue();
+        double base = attr.getBaseValue();
+        if (!Double.isFinite(effective) || effective <= 0.0D || !Double.isFinite(base)) {
+            return;
+        }
+        // A negative modifier can already be active before the suit is equipped. Preserve the
+        // greater pre-protection reference so first protection does not adopt its reduced value.
+        MAX_HEALTH_BASE.put(id, new MaxHealthBaseline(Math.max(effective, base), base));
+    }
 
     /**
-     * 最大血量防护：<b>降低的拦、增加（提升）的放行</b>。
+     * Maximum-health authority. Lower effective values are rejected; increases are accepted.
      *
-     * <p>为什么要单独一层：血量地板只能把当前血量拉回来，如果 {@code MAX_HEALTH} 被压成 1，
-     * 地板补到 1 就等于满血，整条防护链白做。恶意模组把上限写到 0/1 是最省事的做法。</p>
+     * <p>Tracking only {@code getBaseValue()} misses changes made through modifiers. A modifier
+     * can leave the base untouched while reducing the effective maximum from 80 to 1. The health
+     * heartbeat then faithfully locks the wearer to 1 HP. The baseline here is the evaluated
+     * attribute value, not its base field.</p>
      *
-     * <p>语义与轮盘一致：</p>
-     * <ul>
-     *   <li>上限<b>升高</b>（装备套装加成、药水、命令）→ 接受并刷新基线，正常玩法不受影响；</li>
-     *   <li>上限<b>降低</b> → 恢复到基线。</li>
-     * </ul>
-     *
-     * <p>只改 {@code baseValue}，不动 modifier —— 避免误伤护甲韧性和其它来源的加成。</p>
-     *
-     * @return true = 本 tick 做过恢复
+     * <p>When a modifier lowers the effective maximum, adjust the base to restore the established
+     * effective value without deleting another mod's modifier. Remember that compensating base:
+     * if the external lowering modifier later disappears, restore our pre-compensation base first,
+     * so the temporary correction cannot turn into an unintended permanent health increase.</p>
      */
     public static boolean guardMaxHealth(LivingEntity entity) {
-        if (!InfinityWard.MAX_HEALTH_WARD) {
-            return false;
-        }
-        if (!InfinityWard.isProtected(entity)) {
-            MAX_HEALTH_BASE.remove(entity.getUUID());
-            return false;
-        }
+        UUID id = entity.getUUID();
         AttributeInstance attr = entity.getAttribute(Attributes.MAX_HEALTH);
         if (attr == null) {
             return false;
         }
-        double base = attr.getBaseValue();
-        Double snapshot = MAX_HEALTH_BASE.get(entity.getUUID());
-        if (snapshot == null || base > snapshot + 1.0E-4D) {
-            // 首次记录，或上限被提升 → 放行并刷新基线
-            MAX_HEALTH_BASE.put(entity.getUUID(), base);
+        if (!InfinityWard.MAX_HEALTH_WARD) {
+            restoreCompensatedBase(attr, MAX_HEALTH_BASE.remove(id));
             return false;
         }
-        if (base < snapshot - 1.0E-4D) {
-            // 上限被压低 → 恢复
-            attr.setBaseValue(snapshot);
-            return true;
+        if (!InfinityWard.isProtected(entity)) {
+            restoreCompensatedBase(attr, MAX_HEALTH_BASE.remove(id));
+            return false;
+        }
+
+        double effective = attr.getValue();
+        double base = attr.getBaseValue();
+        if (!Double.isFinite(effective) || effective <= 0.0D || !Double.isFinite(base)) {
+            return false;
+        }
+
+        MaxHealthBaseline baseline = MAX_HEALTH_BASE.get(id);
+        if (baseline == null) {
+            // Cold start while already protected: attribute base is the strongest native reference
+            // when the current effective value has been reduced by modifiers.
+            double initialEffective = Math.max(effective, base);
+            baseline = new MaxHealthBaseline(initialEffective, base);
+            MAX_HEALTH_BASE.put(id, baseline);
+            if (effective < initialEffective - 1.0E-4D) {
+                double restoredBase = baseValueForEffectiveValue(attr, initialEffective);
+                if (Double.isFinite(restoredBase)) {
+                    attr.setBaseValue(restoredBase);
+                    if (Math.abs(attr.getValue() - initialEffective) <= 1.0E-3D) {
+                        baseline.compensatedBase = attr.getBaseValue();
+                        baseline.compensatedModifiers = modifierSnapshot(attr);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        Map<UUID, ModifierValue> currentModifiers = baseline.compensatedModifiers == null
+                ? null : modifierSnapshot(attr);
+        if (baseline.compensatedBase != null
+                && (Math.abs(base - baseline.compensatedBase) > 1.0E-4D
+                || !baseline.compensatedModifiers.equals(currentModifiers))) {
+            // The modifier set changed (for example the external floor modifier was removed).
+            // Undo only our correction, then reevaluate the new effective value below.
+            restoreCompensatedBase(attr, baseline);
+            baseline.compensatedBase = null;
+            baseline.compensatedModifiers = null;
+            effective = attr.getValue();
+            base = attr.getBaseValue();
+        }
+
+        if (effective > baseline.effectiveValue + 1.0E-4D) {
+            // Preserve existing semantics: max-health gains are accepted. If our base
+            // compensation is active, retain its original value for cleanup on unequip.
+            baseline.effectiveValue = effective;
+            if (baseline.compensatedBase == null) {
+                baseline.baseValue = base;
+            }
+            return false;
+        }
+        if (effective < baseline.effectiveValue - 1.0E-4D) {
+            double originalBase = baseline.compensatedBase == null ? base : baseline.baseValue;
+            double restoredBase = baseValueForEffectiveValue(attr, baseline.effectiveValue);
+            if (!Double.isFinite(restoredBase)) {
+                return false;
+            }
+            attr.setBaseValue(restoredBase);
+            if (Math.abs(attr.getValue() - baseline.effectiveValue) <= 1.0E-3D) {
+                baseline.baseValue = originalBase;
+                baseline.compensatedBase = attr.getBaseValue();
+                baseline.compensatedModifiers = modifierSnapshot(attr);
+                return true;
+            }
+        } else if (baseline.compensatedBase == null) {
+            // Keep the base paired with the current effective baseline while no compensation is active.
+            baseline.baseValue = base;
         }
         return false;
+    }
+
+    private static void restoreCompensatedBase(AttributeInstance attr, MaxHealthBaseline baseline) {
+        if (baseline != null && baseline.compensatedBase != null
+                && Math.abs(attr.getBaseValue() - baseline.compensatedBase) <= 1.0E-4D) {
+            attr.setBaseValue(baseline.baseValue);
+            baseline.compensatedBase = null;
+            baseline.compensatedModifiers = null;
+        }
+    }
+
+    private static Map<UUID, ModifierValue> modifierSnapshot(AttributeInstance attr) {
+        Map<UUID, ModifierValue> snapshot = new java.util.HashMap<>();
+        for (AttributeModifier modifier : attr.getModifiers()) {
+            snapshot.put(modifier.getId(), new ModifierValue(modifier.getOperation(), modifier.getAmount()));
+        }
+        return snapshot;
+    }
+
+    /** Invert the vanilla attribute formula while preserving the active modifiers. */
+    private static double baseValueForEffectiveValue(AttributeInstance attr, double effective) {
+        double additions = 0.0D;
+        double multiplyBase = 1.0D;
+        double multiplyTotal = 1.0D;
+        for (var modifier : attr.getModifiers()) {
+            switch (modifier.getOperation()) {
+                case ADDITION -> additions += modifier.getAmount();
+                case MULTIPLY_BASE -> multiplyBase += modifier.getAmount();
+                case MULTIPLY_TOTAL -> multiplyTotal *= 1.0D + modifier.getAmount();
+            }
+        }
+        double multiplier = multiplyBase * multiplyTotal;
+        if (!Double.isFinite(multiplier) || multiplier <= 1.0E-9D
+                || !Double.isFinite(additions) || !Double.isFinite(effective)) {
+            return Double.NaN;
+        }
+        double restoredBase = effective / multiplier - additions;
+        return Double.isFinite(restoredBase) ? restoredBase : Double.NaN;
     }
 
     /** 供读侧守卫使用：读数下限。 */

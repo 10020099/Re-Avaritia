@@ -1,8 +1,5 @@
 package committee.nova.mods.avaritia.common.item.tools.infinity;
 
-import committee.nova.mods.avaritia.ward.HealthConsistency;
-
-
 import committee.nova.mods.avaritia.Const;
 import committee.nova.mods.avaritia.api.iface.ISwitchable;
 import committee.nova.mods.avaritia.api.iface.IToolTransform;
@@ -71,9 +68,6 @@ import java.util.List;
  */
 public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISwitchable, IUndamageable, IToolTransform {
 
-    /** 一次性血量诊断去重（每实体只打一条）。 */
-    private static final java.util.Set<java.util.UUID> DIAGNOSED = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
 
     /**
      * 「本类的 die() 已经自带死亡事件」标记。
@@ -123,6 +117,10 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         LivingEntity victim = this.resolveVictim(entity);
         if (!level.isClientSide && level instanceof ServerLevel serverLevel && victim != null) {
             var damageSource = player.damageSources().source(ModDamageTypes.INFINITY, victim, player);
+            // 自家女仆是明确豁免对象，必须在横扫、普通伤害和必杀之前拦截。
+            if (WardGuard.isOwnedMaid(player, victim)) {
+                return true;
+            }
             ToolUtils.sweepAttack(serverLevel, player, victim);//横扫
 
             // 玩家不参与必杀：自己人由 WardGuard 兜住，别人也该有活路。
@@ -195,6 +193,27 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
     public void attackOne(LivingEntity victim, DamageSource source) {
         if (!ModConfig.isSwordAttackEndless.get()) {
             return;
+        }
+
+        Entity attacker = source.getEntity();
+        if (attacker instanceof Player player && WardGuard.isOwnedMaid(player, victim)) {
+            return;
+        }
+
+        // ★ 自己人豁免：无尽四件套佩戴者绝不参与必杀。
+        //
+        // A 方案放行后，hasFullSet 不再识别 MaidSpell 女仆；这里保留“穿套自己人”豁免，
+        // 并由前面的 owner 检查独立保证自家 TLM 女仆不会被杀。
+        // 玩家专属分支仍在 onLeftClickEntity 处理。
+        //
+        // 2026-11-20 事故：MaidSpell TLM 女仆在 1 点地板被退场、与本模组血量防护冲突。
+        // A 方案已在 InfinityWard.hasFullSet 放行这些女仆；这里仍由前面的 owner 检查单独豁免自家女仆。
+        try {
+            if (committee.nova.mods.avaritia.ward.InfinityWard.hasFullSet(victim)) {
+                return;
+            }
+        } catch (Throwable ignored) {
+            // 判定失败不拦攻击
         }
 
         // 统一判定：是否已经在死亡流程（含死亡演出/锁存）
@@ -311,22 +330,6 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             KillState.latch(victim);
             return true;
         }
-        // ★ 一次性诊断：区分「改写没生效」和「写进去了但读数不是那个槽」。
-        // 只对 L1 没成功的实体各打一条，用来定位 getHealth / 同步槽 / setHealth 三者的关系。
-        if (before > 0.0F && victim.getHealth() > 0.0F && DIAGNOSED.add(victim.getUUID())) {
-            try {
-                Float slot = HealthConsistency.storedHealth(victim);
-                Const.LOGGER.info("L1 诊断: class={} max={} 进入={} 写0后={} 同步槽={}",
-                        victim.getClass().getName(),
-                        String.valueOf(victim.getMaxHealth()),
-                        String.valueOf(before),
-                        String.valueOf(victim.getHealth()),
-                        String.valueOf(slot));
-            } catch (Throwable ignored) {
-                // 诊断本身不能影响流程
-            }
-        }
-
         if (before > 0.0F && victim.getHealth() <= 0.0F) {
             // L1 自证成功：写前有血、写后无血 —— 停，不碰存储层与上限
             Const.LOGGER.info("超级攻击: {} 命中 L1（表面血量）", victim.getName().getString());
@@ -457,6 +460,9 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
     }
 
     public boolean hurt(LivingEntity victim, DamageSource pSource, float pAmount) {
+        if (pSource.getEntity() instanceof Player player && WardGuard.isOwnedMaid(player, victim)) {
+            return false;
+        }
         if (victim.level().isClientSide || victim.isDeadOrDying()) {
             return false;
         } else {
@@ -622,17 +628,22 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
 
             victim.setPose(Pose.DYING);
 
-            // 它把「能不能死」做成了一道布尔闸：世界实体表回调、区块跟踪、tick 表、
-            // setRemoved/isRemoved 全部先读这道闸，闸不开就 cancel。这里直接把闸打开，
-            // 让它自己的注入放行原版移除——这是让它「自己认死」的最短路径。
+            // 登记宽限收尾：给目标 25 tick 走完原版死亡动画（tickDeath → 自然移除）。
+            //
+            // ★ 开闸为什么不在 die() 里做（2026-11-20 事故复盘）：
+            //   这里曾经无条件调 DeathGateOpener.open(victim)，而 open() 的验证方式是
+            //   「写开关 → 真调一次 remove(KILLED) → 看实体有没有被移走」。对普通生物
+            //   （僵尸/女仆妖精），终焉图书馆注入的 setSkipDropExperience 被误认成死亡闸，
+            //   验证性 remove 直接把实体删了——判死广播（byte 3）刚发出去，动画 20 tick
+            //   还没走，客户端只收到删实体包：没有冒红、没有倒地、没有消失动画。
+            //
+            //   开闸的正确时机是「时间证明它自己走不完」之后，也就是
+            //   VanillaKill.tick 的宽限期到期分支。那里会在补刀前先开闸。
+            //   正常死亡的目标在这里登记，永远不会等到开闸这一步。
             try {
-                if (!committee.nova.mods.avaritia.ward.DeathGateOpener.open(victim)
-                        && !victim.isRemoved()) {
-                    Const.LOGGER.info("击杀收尾: {} 的死亡闸未能放行移除，留待移除层重试",
-                        victim.getName().getString());
-                }
+                committee.nova.mods.avaritia.ward.VanillaKill.awaitRemoval(victim);
             } catch (Throwable ignored) {
-                // 开闸失败不影响结算
+                // 登记失败不影响结算
             }
         }
     }
@@ -735,11 +746,11 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                             this.hurt(victim, source, ModConfig.isSwordAttackEndless.get()
                                     ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
                             this.attackOne(victim, source);
-                        });
+                        }, true);
             } else {
                 // 开关关闭：完全走原有逻辑，一行都不变。
                 ToolUtils.aoeAttack(player, ModConfig.swordAttackRange.get(), ModConfig.swordRangeDamage.get(),
-                        killMode, ModConfig.isSwordAttackLightning.get());
+                        killMode, ModConfig.isSwordAttackLightning.get(), null, true);
             }
             player.getCooldowns().addCooldown(heldItem.getItem(), 20);
         }

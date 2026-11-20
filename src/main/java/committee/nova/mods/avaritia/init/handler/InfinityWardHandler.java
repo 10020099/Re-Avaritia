@@ -45,7 +45,7 @@ public final class InfinityWardHandler {
     @SubscribeEvent
     public static void onLivingTick(LivingEvent.LivingTickEvent event) {
         LivingEntity entity = event.getEntity();
-        // Capture equipment baseline on both sides: More/Buer run attack callbacks client-side too.
+        // Capture erasure/equipment baseline on both sides: More/Buer run attack callbacks client-side too.
         if (entity instanceof ServerPlayer || MaidCompat.isMaid(entity)) {
             ErasureWard.observe(entity);
         }
@@ -55,6 +55,10 @@ public final class InfinityWardHandler {
         // 只处理玩家与女仆，别让每只怪都走一遍判定
         if (!(entity instanceof ServerPlayer) && !MaidCompat.isMaid(entity)) {
             return;
+        }
+        // MaidSpell owns its TLM maid lifecycle; do not retain Re-Avaritia health baselines for those pets.
+        if (!(MaidCompat.isMaid(entity) && MaidCompat.isMaidSpellLoaded())) {
+            HealthWard.observeMaxHealthBaseline(entity);
         }
         // ★ 身份完整性必须最先做。
         //   一旦对象头里的类指针被改写，后面所有读取（背包、属性、血量）
@@ -69,10 +73,11 @@ public final class InfinityWardHandler {
         }
         ErasureWard.maintain(entity);
         FieldWard.tick(entity);
-        // 一致性检查最先：读数若被外部夹住，下面几步拿到的都是假值
-        HealthConsistency.verify(entity);
-        // 先修最大上限，再修当前血量：上限没修好时地板补出来的数值没有意义
+        // Restore effective max health before consistency checks, so a lowered limit cannot clamp the heartbeat target.
         HealthWard.guardMaxHealth(entity);
+        // 一致性检查读数若被外部夹住，下面的心泵使用真实上限恢复当前血量
+        HealthConsistency.verify(entity);
+        // 上限先恢复，再修当前血量；否则地板可能把实体补到错误的低上限
         HealthWard.floor(entity);
         // 主动回血（轮盘"反转再生"同款）：独立的通道，不依赖原版饱食度机制
         HealthWard.regenerate(entity);
@@ -110,9 +115,9 @@ public final class InfinityWardHandler {
                 if (!InfinityWard.isProtected(player)) {
                     continue;
                 }
-                // 一致性检查放在最前：如果读数被外部夹住，后面几步拿到的都是假值
-                HealthConsistency.verify(player);
+                // Restore effective max health before consistency checks so a low limit cannot clamp the heartbeat target.
                 HealthWard.guardMaxHealth(player);
+                HealthConsistency.verify(player);
                 HealthWard.floor(player);
                 HealthWard.regenerate(player);
             } catch (Throwable ignored) {

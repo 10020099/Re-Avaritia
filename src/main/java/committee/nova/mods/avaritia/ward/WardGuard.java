@@ -1,22 +1,26 @@
 package committee.nova.mods.avaritia.ward;
 
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.player.Player;
 
-/**
- * 给 {@code InfinitySwordItem.die()} 用的判定桥。
- *
- * <h3>为什么需要单独一个类</h3>
- * <p>{@code InfinitySwordItem} 在 {@code common.item.tools.infinity} 包里，
- * 直接依赖 {@code ward.InfinityWard} 会让两边耦合，而那个类还要被 Mixin 之外的
- * 很多地方引用。这里只暴露一个语义明确的静态方法，避免把整条防护链的 API 摊到剑上。</p>
- */
+/** Shared ownership and resurrection guards used by InfinitySwordItem. */
 public final class WardGuard {
 
     private WardGuard() {
     }
 
+    /** True for the attacker's own tamed pet maid, independently of armor protection. */
+    public static boolean isOwnedMaid(Player attacker, LivingEntity victim) {
+        if (attacker == null || victim == null || !MaidCompat.isMaid(victim)
+                || !(victim instanceof TamableAnimal pet) || !pet.isTame()) {
+            return false;
+        }
+        return attacker.getUUID().equals(pet.getOwnerUUID());
+    }
+
     /**
-     * 死亡事件被取消后，是否要把这个实体"救回来"（回 1 点血）。
+     * Death was cancelled: should the Infinity set resurrect this victim to 1 HP?
      *
      * <p><b>只对自己人。</b>穿齐四件无尽甲的玩家 / 女仆。</p>
      *

@@ -27,6 +27,8 @@
     "NetherWartBlockMixin",
     "PlayerMixin",
     "InfinityEatWhenFullMixin",
+    "InfinityTerrainWalkMixin",
+    "InfinityPowderSnowMixin",
     "RecipeManagerMixin",
     "ReloadableServerResourcesMixin",
     "ServerPlayerGameModeAccessor",

@@ -47,7 +47,7 @@ import net.minecraft.world.entity.player.Player;
  * <h3>保护对象</h3>
  * <ul>
  *   <li>四件无尽甲穿齐的<b>玩家</b>；</li>
- *   <li>四件无尽甲穿齐的<b>车万女仆</b>（软兼容，只走血量层与清除层）。</li>
+ *   <li>若未安装 MaidSpell，四件无尽甲穿齐的 TLM 女仆仍按本模组原有规则保护；安装 MaidSpell 后，TLM 女仆的全套防护判定统一放行，由 MaidSpell 管理其挑战和移动生命周期。</li>
  * </ul>
  *
  * <h3>已移除：坐标守卫</h3>
@@ -298,6 +298,11 @@ public final class InfinityWard {
      */
     public static boolean hasFullSet(LivingEntity entity) {
         if (entity == null) {
+            return false;
+        }
+        // A 方案：MaidSpell owns its tamable maid pets and their challenge/movement lifecycle.
+        // Fully release its TLM maids from every Re-Avaritia full-set ward to avoid competing state.
+        if (MaidCompat.isMaid(entity) && MaidCompat.isMaidSpellLoaded()) {
             return false;
         }
         if (entity instanceof Player player) {
