@@ -16,6 +16,7 @@ import committee.nova.mods.avaritia.client.screen.InfinityRingControlScreen;
 import committee.nova.mods.avaritia.client.render.NeutronSpacePreviewRenderer;
 import committee.nova.mods.avaritia.client.screen.NeutronRingManageScreen;
 import committee.nova.mods.avaritia.common.net.ClientPacketProxy;
+import committee.nova.mods.avaritia.ward.client.ExternalHealthClient;
 import committee.nova.mods.avaritia.client.shader.AvaritiaShaders;
 import committee.nova.mods.avaritia.init.registry.*;
 import net.minecraft.client.model.HumanoidModel;
@@ -85,6 +86,7 @@ public class AvaritiaModClient {
         ClientPacketProxy.updateDimensions = InfinityRingClient::applyDimensions;
         ClientPacketProxy.neutronRingOpen = NeutronRingManageScreen::open;
         ClientPacketProxy.neutronRingPreview = NeutronRingManageScreen::acceptPreview;
+        ClientPacketProxy.externalHealth = ExternalHealthClient::receive;
     }
 
     @SubscribeEvent

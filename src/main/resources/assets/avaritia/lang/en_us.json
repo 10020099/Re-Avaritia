@@ -794,6 +794,7 @@
   "config.avaritia.kill_fallback_timeout_seconds.tooltip": "Give up if the fallback pipeline makes no progress in this time",
   "config.avaritia.category.ward_switch": "Infinite Set Ward · Switches",
   "config.avaritia.category.kill_fallback": "Infinity Sword · Kill Fallback",
+  "config.avaritia.ward.respawn_gate": "Respawn Gate",
   "config.avaritia.ward.respawn_gate.tooltip": "Blocks killed creatures from spawning again for the set time. Off by default to avoid blocking friendly mobs or farming.",
   "config.avaritia.respawn_gate_window_seconds": "Respawn Gate Window (seconds)",
   "config.avaritia.respawn_gate_window_seconds.tooltip": "How long same-type spawns are blocked after a kill, in seconds. Range 1–86400. Default 60."

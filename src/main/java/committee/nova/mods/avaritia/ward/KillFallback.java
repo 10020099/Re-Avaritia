@@ -115,6 +115,11 @@ public final class KillFallback {
         TRACKS.remove(id);
     }
 
+    /** Remove a not-yet-started retry when a higher-priority verified health path owns the victim. */
+    public static void cancel(LivingEntity victim) {
+        if (victim != null) TRACKS.remove(victim.getUUID());
+    }
+
     // ------------------------------------------------------------------ 单步
 
     private static void step(Track track, MinecraftServer server) {

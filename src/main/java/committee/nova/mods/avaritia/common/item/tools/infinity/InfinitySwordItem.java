@@ -137,6 +137,12 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                 return true;
             }
 
+            // 外置血池分支必须早于旧伤害/强制收尾：一旦旧链先登记了强制移除，
+            // 这条路径的“只调用目标自身 die”就不再成立。
+            if (committee.nova.mods.avaritia.ward.ExternalHealthDrain.tryAttack(victim, damageSource)) {
+                return true;
+            }
+
             // ★ 第一层：一般攻击。
             //
             // 削防护（吸收/抗性/保命效果/无敌帧）在 hurt() 里由 InfinityStrike.prepare 完成，
@@ -197,6 +203,12 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
 
         Entity attacker = source.getEntity();
         if (attacker instanceof Player player && WardGuard.isOwnedMaid(player, victim)) {
+            return;
+        }
+
+        // External health stores take ownership before the legacy force-death path.
+        // True means handled or safely declined; never fall through to forced removal.
+        if (committee.nova.mods.avaritia.ward.ExternalHealthDrain.tryAttack(victim, source)) {
             return;
         }
 
@@ -628,7 +640,9 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
 
             victim.setPose(Pose.DYING);
 
-            // 登记宽限收尾：给目标 25 tick 走完原版死亡动画（tickDeath → 自然移除）。
+            // 登记死亡演出观测：不按固定 tick 数收尾，而是看目标自己的进度。
+            // 只要 deathTime 还在推进就一直等；脚本式死亡给固定长窗口；
+            // 只有演出停滞/拒绝死亡/超过绝对上限才补完移除（见 DeathWatchPolicy）。
             //
             // ★ 开闸为什么不在 die() 里做（2026-11-20 事故复盘）：
             //   这里曾经无条件调 DeathGateOpener.open(victim)，而 open() 的验证方式是
@@ -637,9 +651,8 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             //   验证性 remove 直接把实体删了——判死广播（byte 3）刚发出去，动画 20 tick
             //   还没走，客户端只收到删实体包：没有冒红、没有倒地、没有消失动画。
             //
-            //   开闸的正确时机是「时间证明它自己走不完」之后，也就是
-            //   VanillaKill.tick 的宽限期到期分支。那里会在补刀前先开闸。
-            //   正常死亡的目标在这里登记，永远不会等到开闸这一步。
+            //   开闸的正确时机是「它自己确实不推进了」之后，也就是 VanillaKill.tick
+            //   的 FINISH 分支。那里会在补完前先开闸；正常演出永远走不到那一步。
             try {
                 committee.nova.mods.avaritia.ward.VanillaKill.awaitRemoval(victim);
             } catch (Throwable ignored) {
@@ -743,6 +756,9 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                 ToolUtils.aoeAttack(player, ModConfig.swordAttackRange.get(), ModConfig.swordRangeDamage.get(),
                         killMode, ModConfig.isSwordAttackLightning.get(),
                         (victim, source) -> {
+                            if (committee.nova.mods.avaritia.ward.ExternalHealthDrain.tryAttack(victim, source)) {
+                                return;
+                            }
                             this.hurt(victim, source, ModConfig.isSwordAttackEndless.get()
                                     ? Float.MAX_VALUE : this.getTier().getAttackDamageBonus());
                             this.attackOne(victim, source);

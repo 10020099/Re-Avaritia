@@ -12,6 +12,8 @@ public final class ClientPacketProxy {
     };
     public static Consumer<S2CNeutronRingPreviewPack> neutronRingPreview = packet -> {
     };
+    public static Consumer<S2CExternalHealthPacket> externalHealth = packet -> {
+    };
 
     private ClientPacketProxy() {
     }

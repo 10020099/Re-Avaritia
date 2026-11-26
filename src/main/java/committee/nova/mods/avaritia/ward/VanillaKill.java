@@ -87,18 +87,6 @@ public final class VanillaKill {
 
     private static final String TAG = "击杀收尾";
 
-    /**
-     * 自然死亡宽限期（tick）。
-     *
-     * <p>原版在 {@code deathTime} 走到 20 时移除实体。25 比它略长：正常生物这 25 tick 里
-     * 自己就走完了，我们只是等它；只有连 {@code tickDeath} 都被拦掉的目标才需要补刀。</p>
-     *
-     * <p>这段时间是<b>有意义的</b>：客户端已经收到死亡事件与倒地姿态，
-     * 玩家看到的是「砍红 → 倒地 → 消失」。如果立刻移除，客户端刚收到的动画会被
-     * 移除包打断，表现就是「一刀砍成灰」，看不出死了。</p>
-     */
-    private static final long GRACE_TICKS = 25L;
-
     private VanillaKill() {
     }
 
@@ -210,14 +198,19 @@ public final class VanillaKill {
         return total;
     }
 
+    /** 其他分支接管目标生命周期时，撤掉本类的强制收尾登记。 */
+    public static void cancelPending(LivingEntity victim) {
+        if (victim != null) PENDING.remove(victim.getUUID());
+    }
+
     /**
-     * 登记一个「已经判死、但先让它自己走完死亡动画」的目标。
+     * 登记一个「已经判死、但先让它自己走完死亡演出」的目标。
      *
-     * <p>下一 tick 起检查：一旦 {@code isRemoved()} 为 true，就按登记时记住的 UUID
-     * 清掉它的存档备份；超过 {@link #GRACE_TICKS} 还在，说明它连 {@code tickDeath}
-     * 都拦了，这时候才补刀。</p>
+     * <p>之后每个 tick 由 {@link DeathWatchPolicy} 判定：目标自己的 {@code deathTime}
+     * 只要还在推进就不设截止；脚本式死亡给固定长窗口；只有停滞、拒绝死亡或超过
+     * 绝对上限才补完移除。登记本身不碰实体，只压一次 boss 血条。</p>
      *
-     * <p><b>为什么要在这一刻清</b>：备份是在实体消失之后才有害的。实体还在时清掉，
+     * <p><b>为什么备份要等它走完再清</b>：备份是在实体消失之后才有害的。实体还在时清掉，
      * 它自己的 tick 会把记录重新写回来，等于白做。所以等它真的走了再清。</p>
      */
     public static void awaitRemoval(LivingEntity victim) {
@@ -236,9 +229,17 @@ public final class VanillaKill {
         // 判死的同时把血条压到 0：玩家要看到「血空掉了」，而不是血条纹丝不动然后整个消失。
         drainBossBar(victim);
         // put 覆盖旧条目：die() 尾部与 L4/finishNaturally 重复登记时，
-        // 以最后一次为准刷新宽限窗口（重复登记无害）。
+        // 以最后一次为准刷新观测窗口（重复登记无害）。
+        long now = victim.level().getGameTime();
+        // 脚本式死亡（dead 但 deathTime 恒 0）没有进度可观测，登记时就得给足窗口；
+        // 普通死亡只需要等原版 tickDeath 起步。
+        long grace = victim.dead && victim.deathTime == 0
+                ? DeathWatchPolicy.SCRIPT_GRACE
+                : DeathWatchPolicy.INITIAL_GRACE;
         PENDING.put(id, new Pending(victim, id,
-                victim.level().getGameTime() + GRACE_TICKS));
+                now + grace,
+                now + DeathWatchPolicy.HARD_CAP,
+                victim.deathTime, victim.tickCount));
     }
 
     /**
@@ -255,7 +256,7 @@ public final class VanillaKill {
      *
      * <h3>为什么先压进度再等移除</h3>
      * <p>血条是独立于实体生命周期维护的：实体被移除后它也不会自己消失，
-     * 会停在最后一个值上。先压到 0 再等 25 tick，玩家看到的是「血条空 → 血条消失」，
+     * 会停在最后一个值上。先压到 0 再等它自己离场，玩家看到的是「血条空 → 血条消失」，
      * 这才是正常的击杀观感。</p>
      */
     private static void drainBossBar(LivingEntity victim) {
@@ -285,7 +286,12 @@ public final class VanillaKill {
         }
     }
 
-    /** 每服 tick 驱动待确认列表（由 {@code KillFallbackHandler} 调用）。 */
+    /**
+     * 每服 tick 驱动待确认列表（由 {@code KillFallbackHandler} 调用）。
+     *
+     * <p>这里只做观测与补完，不再按固定 tick 数下手：演出只要还在推进就继续等，
+     * 判定逻辑见 {@link DeathWatchPolicy}。</p>
+     */
     public static void tick(net.minecraft.server.MinecraftServer server) {
         if (PENDING.isEmpty() || server == null) {
             return;
@@ -293,26 +299,73 @@ public final class VanillaKill {
         long now = server.overworld() == null ? 0L : server.overworld().getGameTime();
         for (Iterator<Map.Entry<UUID, Pending>> it = PENDING.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Pending> entry = it.next();
-            LivingEntity living = entry.getValue().ref.get();
-            if (living == null || living.isRemoved()) {
+            Pending pending = entry.getValue();
+            LivingEntity living = pending.ref.get();
+            if (living == null) {
                 it.remove();
-                // 它自己走完了死亡动画：这时候才清备份，顺序和 finish() 里一致
-                purgeEverywhere(server, entry.getValue().id);
                 continue;
             }
-            if (now >= entry.getValue().deadline) {
-                it.remove();
-                // 宽限期内它自己没走完死亡流程（或移除被拦）——这时才动用开闸。
-                // 开闸放在这里而不是 die() 里，是为了让「正常死亡」（无论普通还是
-                // 超级链路杀的）都能走完原版 20 tick 死亡动画：僵尸/女仆妖精被
-                // 误开闸当场删实体、没有冒红倒地动画的事故（2026-11-20 latest.log）
-                // 根源就是开闸发生在判死瞬间。
-                try {
-                    committee.nova.mods.avaritia.ward.DeathGateOpener.open(living);
-                } catch (Throwable ignored) {
-                    // 开闸失败不影响后续强制移除
+
+            boolean dead = living.dead;
+            boolean dying;
+            try {
+                dying = living.isDeadOrDying();
+            } catch (Throwable ignored) {
+                dying = dead;
+            }
+            float health;
+            try {
+                health = living.getHealth();
+            } catch (Throwable ignored) {
+                health = Float.NaN;
+            }
+
+            DeathWatchPolicy.Decision decision = DeathWatchPolicy.decide(
+                    living.isRemoved(), dead, dying, health,
+                    living.deathTime, pending.lastDeathTime,
+                    living.tickCount, pending.lastTickCount,
+                    now, pending.deadline, pending.hardDeadline);
+            pending.deadline = decision.deadline();
+            pending.lastDeathTime = decision.lastDeathTime();
+            pending.lastTickCount = decision.lastTickCount();
+
+            switch (decision.action()) {
+                case REMOVED -> {
+                    it.remove();
+                    // 它自己走完了死亡演出：这时候才清备份，顺序和 finish() 里一致
+                    purgeEverywhere(server, pending.id);
+                    if (living.deathTime > 25) {
+                        Const.LOGGER.info("{}: {} 死亡演出结束（deathTime={}）",
+                                TAG, living.getType(), living.deathTime);
+                    } else {
+                        Const.LOGGER.debug("{}: {} 已自行离场（deathTime={}）",
+                                TAG, living.getType(), living.deathTime);
+                    }
                 }
-                finish(living);
+                case REVIVED -> {
+                    it.remove();
+                    Const.LOGGER.info("{}: {} 已回血/复活，放弃收尾", TAG, living.getType());
+                }
+                case WAIT -> {
+                    if (decision.reason() == DeathWatchPolicy.Reason.NOT_TICKING) {
+                        Const.LOGGER.debug("{}: {} 本 tick 未推进（区块未加载/被冻结），继续等待",
+                                TAG, living.getType());
+                    }
+                }
+                case FINISH -> {
+                    it.remove();
+                    // 走到这里说明演出确实停了/没开始：这时才动用开闸。
+                    // 开闸放在这里而不是 die() 里，是为了让正常死亡走完自己的动画
+                    // （2026-11-20 僵尸/女仆妖精被误开闸当场删实体的事故根源）。
+                    Const.LOGGER.info("{}: {} 开始补完移除（{}，deathTime={}，血量={}）",
+                            TAG, living.getType(), decision.reason(), living.deathTime, health);
+                    try {
+                        committee.nova.mods.avaritia.ward.DeathGateOpener.open(living);
+                    } catch (Throwable ignored) {
+                        // 开闸失败不影响后续强制移除
+                    }
+                    finish(living);
+                }
             }
         }
     }
@@ -327,12 +380,19 @@ public final class VanillaKill {
     private static final class Pending {
         final WeakReference<LivingEntity> ref;
         final UUID id;
-        final long deadline;
+        final long hardDeadline;
+        long deadline;
+        int lastDeathTime;
+        int lastTickCount;
 
-        Pending(LivingEntity entity, UUID id, long deadline) {
+        Pending(LivingEntity entity, UUID id, long deadline, long hardDeadline,
+                int deathTime, int tickCount) {
             this.ref = new WeakReference<>(entity);
             this.id = id;
             this.deadline = deadline;
+            this.hardDeadline = hardDeadline;
+            this.lastDeathTime = deathTime;
+            this.lastTickCount = tickCount;
         }
     }
 
