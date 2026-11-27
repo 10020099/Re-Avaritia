@@ -155,23 +155,12 @@ public final class ErasureWard {
         }
     }
 
-    /** Target-specific attack gate (More/Buer) to stop the sequence before it starts. */
-    public static boolean shouldBlockAttack(LivingEntity entity, String source) {
-        if (!InfinityWard.ERASURE_WARD || entity == null || !isProtectedForAttack(entity)) {
-            return false;
-        }
-        Snapshot snapshot = snapshotFor(entity, true);
-        if (snapshot == null) {
-            return false;
-        }
-        markErasure(entity, snapshot, source);
-        return true;
-    }
-
     /**
-     * Gate for Entity.remove/setRemoved/discard. Client-side destructive calls are blocked too because
-     * More/Buer run portions of their item attack callbacks on both logical sides. Server-originated
-     * removal packets are handled by the client's vanilla packet path and do not call these item stacks.
+     * {@code Entity.remove / setRemoved / discard} 的移除闸。
+     *
+     * <p>部分第三方武器会在客户端与服务端各跑一遍攻击回调，所以客户端的破坏性调用
+     * 同样要拦；服务端下发的移除包走客户端原版包处理路径，不会经过这些物品栈，
+     * 由 {@code isClientWeaponCall} 区分放行。</p>
      */
     public static boolean shouldWardRemoval(Entity entity, Entity.RemovalReason reason, String source) {
         if (!InfinityWard.ERASURE_WARD || !(entity instanceof LivingEntity living)) {
@@ -238,12 +227,6 @@ public final class ErasureWard {
     /** PersistentEntitySectionManager callback gate; caller passes its realEntity shadow. */
     public static boolean shouldWardStorageRemoval(Entity entity, Entity.RemovalReason reason) {
         return shouldWardRemoval(entity, reason, "entity-manager.onRemove");
-    }
-
-    /** Buer invokes getTarget before it creates the destructive packet/removal sequence. */
-    public static boolean shouldBlockBuerRemoval(Entity entity) {
-        return entity instanceof LivingEntity living
-                && shouldBlockAttack(living, "buer.forceRemove");
     }
 
     /** EntityTickList has no removal reason; only stop a confirmed attack erasure. */
@@ -395,14 +378,6 @@ public final class ErasureWard {
                 iterator.remove();
             }
         }
-    }
-
-    /** Target helper for optional More/Buer entry mixins. */
-    public static boolean isProtectedForAttack(Entity entity) {
-        if (!(entity instanceof LivingEntity living) || !InfinityWard.ERASURE_WARD) {
-            return false;
-        }
-        return snapshotFor(living, false) != null || eligibleNow(living);
     }
 
     /** Runtime removal gate honours the remembered wearer state, including after equipment starts being stripped. */

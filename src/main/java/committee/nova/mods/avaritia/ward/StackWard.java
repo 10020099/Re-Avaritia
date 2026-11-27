@@ -34,6 +34,15 @@ public final class StackWard {
             "com.mojang.",
             "org.spongepowered.",
             "org.lwjgl.",
+            // 原版自身大量使用这两套集合库：
+            //   - ClientPacketListener 用 fastutil 的 IntArrayList 遍历批量移除包；
+            //   - EntityTickList 的 active 表就是 Object2IntLinkedOpenHashMap。
+            // 少了这两项，原版「客户端收到移除包」这条正常链路会被判成不可信栈，
+            // 进而跳过 removalReason 的字段写入，导致 Entity.setRemoved 下一行 NPE。
+            // 第三方攻击栈里必然还带着它自己的帧，所以放行这两套库不会削弱判定。
+            "it.unimi.",
+            "com.google.",
+            "org.apache.",
             "java.",
             "javax.",
             "jdk.",
