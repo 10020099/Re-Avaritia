@@ -782,6 +782,8 @@
   "config.avaritia.ward.aim_camera.tooltip": "Adds extra view-lock protection; may affect free-camera and cutscene mods.",
   "config.avaritia.kill_super_attack": "Super Attack",
   "config.avaritia.kill_super_attack.tooltip": "Kill targets that survive a normal Infinity Sword hit.",
+  "config.avaritia.kill_existence_severance": "Entity Clearing (Left + Right Click)",
+  "config.avaritia.kill_existence_severance.tooltip": "Off by default. When enabled, entity clearing takes over both left-click and right-click of the Infinity Sword: left-click clears the hit non-player entity; right-click clears all non-player entities in range, regardless of normal/kill mode. Living entities first run normal death settlement and drops, then are removed; non-living entities are removed directly. Players remain exempt. When disabled, the original left-click chain and right-click AoE/mode filters are unchanged.",
   "config.avaritia.kill_verify": "Kill Fallback: Verify",
   "config.avaritia.kill_verify.tooltip": "Keep trying to kill a target if the normal hit fails.",
   "config.avaritia.kill_hurt_fallback": "Kill Fallback: Hurt",

@@ -116,6 +116,10 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         var endlessDamage = ModConfig.isSwordAttackEndless.get();
         LivingEntity victim = this.resolveVictim(entity);
         if (!level.isClientSide && level instanceof ServerLevel serverLevel && victim != null) {
+            if (committee.nova.mods.avaritia.ward.ExistenceSeverance.clearTarget(
+                    serverLevel, player, victim, player.damageSources().source(ModDamageTypes.INFINITY, victim, player), this::die)) {
+                return true;
+            }
             var damageSource = player.damageSources().source(ModDamageTypes.INFINITY, victim, player);
             // 自家女仆是明确豁免对象，必须在横扫、普通伤害和必杀之前拦截。
             if (WardGuard.isOwnedMaid(player, victim)) {
@@ -739,11 +743,14 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             return InteractionResultHolder.success(heldItem);
         }
         if (!level.isClientSide) {
-            // 杀戮模式：打所有生物（含动物）；普通模式：只打敌对生物。
-            // 这个区别与下面的开关无关，始终保留。
+            // 仅在实体清除关闭时，普通/杀戮模式决定原AoE的目标筛选。
             boolean killMode = isActive(heldItem, "infinity_sword_kill");
 
-            if (ModConfig.swordRightClickKill.get()) {
+            // 实体清除开关开启时，整条右键范围路径由清除逻辑接管；不再继续执行 AoE。
+            // 关闭时才走原有右键共享/普通范围攻击及其普通/杀戮模式筛选。
+            if (ModConfig.killExistenceSeverance.get()) {
+                clearRightClickRange((ServerLevel) level, player);
+            } else if (ModConfig.swordRightClickKill.get()) {
                 // ★ 右键共享左键攻击逻辑。
                 //
                 // 回调只对<b>非玩家生物</b>生效（这一点由 aoeAttack 保证：
@@ -751,8 +758,8 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                 // 掉落物、弹射物、经验球仍然走 aoeAttack 自己的 discard / hurt 分支，
                 // 与开关关闭时逐字相同。
                 //
-                // 回调里先写伤害再判死，与左键的顺序一致：
-                // 左键是 hurt() → attackOne()，这里也是 hurt() → attackOne()。
+                // 登记主体直达已由上方开关分支处理；此处仅执行原有 AoE。
+                // 回调里先写伤害再判死，与左键的顺序一致。
                 ToolUtils.aoeAttack(player, ModConfig.swordAttackRange.get(), ModConfig.swordRangeDamage.get(),
                         killMode, ModConfig.isSwordAttackLightning.get(),
                         (victim, source) -> {
@@ -772,6 +779,15 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
         }
         level.playSound(player, player.getOnPos(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1.0f, 5.0f);
         return InteractionResultHolder.success(heldItem);
+    }
+
+    /** 实体清除模式接管右键范围：所有非玩家实体，不使用普通/杀戮模式筛选。 */
+    private void clearRightClickRange(ServerLevel level, Player player) {
+        committee.nova.mods.avaritia.ward.ExistenceSeverance.clearNearby(
+                level, player, Math.max(1.0D, ModConfig.swordAttackRange.get()), target -> {
+                    var source = player.damageSources().source(ModDamageTypes.INFINITY, target, player);
+                    this.die(target, source);
+                });
     }
 
 

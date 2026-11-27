@@ -298,6 +298,11 @@ public class AvaritiaConfigScreen extends Screen {
                 Component.translatable("config.avaritia.kill_super_attack.tooltip"),
                 ModConfig.killSuperAttack::set, ModConfig.killSuperAttack);
 
+        // 实体清除会接管左键命中与右键整个范围，因此单独提供开关且默认关闭。
+        addBooleanEntry("kill_existence_severance", ModConfig.killExistenceSeverance,
+                Component.translatable("config.avaritia.kill_existence_severance.tooltip"),
+                ModConfig.killExistenceSeverance::set, ModConfig.killExistenceSeverance);
+
         addBooleanEntry("kill_hurt_fallback", ModConfig.killHurtFallback,
                 Component.translatable("config.avaritia.kill_hurt_fallback.tooltip"),
                 ModConfig.killHurtFallback::set, ModConfig.killHurtFallback);
@@ -383,6 +388,7 @@ public class AvaritiaConfigScreen extends Screen {
         // 击杀回退
         ModConfig.killVerify.set(ModConfig.killVerify.getDefault());
         ModConfig.killSuperAttack.set(ModConfig.killSuperAttack.getDefault());
+        ModConfig.killExistenceSeverance.set(ModConfig.killExistenceSeverance.getDefault());
         ModConfig.killHurtFallback.set(ModConfig.killHurtFallback.getDefault());
         ModConfig.killProxy.set(ModConfig.killProxy.getDefault());
         ModConfig.killProxyMaxAttempts.set(ModConfig.killProxyMaxAttempts.getDefault());

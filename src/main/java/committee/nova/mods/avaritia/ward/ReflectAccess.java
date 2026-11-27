@@ -1130,4 +1130,93 @@ public final class ReflectAccess {
         NUMERIC_CACHE.put(key, result);
         return result;
     }
+
+    // ------------------------------------------------------------------ 通用低层读写
+
+    /** 实例字段偏移；拿不到返回 {@code -1}。 */
+    public static long objectFieldOffset(java.lang.reflect.Field field) {
+        if (field == null || UNSAFE == null || UNSAFE_OBJECT_FIELD_OFFSET == null) {
+            return -1L;
+        }
+        try {
+            Object raw = UNSAFE_OBJECT_FIELD_OFFSET.invoke(UNSAFE, field);
+            return raw instanceof Long off ? off : -1L;
+        } catch (Throwable ignored) {
+            return -1L;
+        }
+    }
+
+    /** 读实例字段（对象类型）。 */
+    public static Object getObject(Object base, long offset) {
+        if (base == null || offset < 0L || UNSAFE == null || UNSAFE_GET_OBJECT == null) {
+            return null;
+        }
+        try {
+            return UNSAFE_GET_OBJECT.invoke(UNSAFE, base, offset);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 写实例字段（对象类型）。 */
+    public static boolean putObject(Object base, long offset, Object value) {
+        if (base == null || offset < 0L || UNSAFE == null || UNSAFE_PUT_OBJECT == null) {
+            return false;
+        }
+        try {
+            UNSAFE_PUT_OBJECT.invoke(UNSAFE, base, offset, value);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 读实例 int 字段。 */
+    public static int getInt(Object base, long offset) {
+        if (base == null || offset < 0L || UNSAFE == null || UNSAFE_GET_INT == null) {
+            return 0;
+        }
+        try {
+            Object raw = UNSAFE_GET_INT.invoke(UNSAFE, base, offset);
+            return raw instanceof Integer i ? i : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    /** 写实例 int 字段。 */
+    public static boolean putInt(Object base, long offset, int value) {
+        if (base == null || offset < 0L || UNSAFE == null || UNSAFE_PUT_INT == null) {
+            return false;
+        }
+        try {
+            UNSAFE_PUT_INT.invoke(UNSAFE, base, offset, value);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * 写静态字段（对象类型），<b>不触发类初始化</b>。
+     *
+     * <p>返回值只表示 Unsafe 调用是否成功；调用方应回读确认。</p>
+     */
+    public static boolean writeStaticQuietly(java.lang.reflect.Field field, Object value) {
+        if (field == null || UNSAFE == null || UNSAFE_STATIC_FIELD_BASE == null
+                || UNSAFE_STATIC_FIELD_OFFSET == null || UNSAFE_PUT_OBJECT == null) {
+            return false;
+        }
+        try {
+            Object base = UNSAFE_STATIC_FIELD_BASE.invoke(UNSAFE, field);
+            Object raw = UNSAFE_STATIC_FIELD_OFFSET.invoke(UNSAFE, field);
+            if (!(raw instanceof Long offset)) {
+                return false;
+            }
+            UNSAFE_PUT_OBJECT.invoke(UNSAFE, base, offset, value);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
 }

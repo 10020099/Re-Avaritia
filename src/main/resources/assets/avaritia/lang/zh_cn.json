@@ -782,6 +782,9 @@
   "config.avaritia.ward.aim_camera.tooltip": "进一步防止视角被锁定；可能影响自由视角和过场动画。",
   "config.avaritia.kill_super_attack": "超级攻击",
   "config.avaritia.kill_super_attack.tooltip": "用一击击杀普通攻击无法击杀的目标。",
+  "config.avaritia.kill_existence_severance": "实体清除（左键+右键）",
+  "config.avaritia.kill_existence_severance.tooltip": "默认关闭。启用后由实体清除接管寰宇剑左键与右键：左键直接清除命中的非玩家实体；右键清除范围内所有非玩家实体，不区分普通/杀戮模式。生物会先正常结算掉落与死亡事件，再移除实体；非生物直接移除。玩家仍豁免。关闭时完全沿用原左键链路与右键范围攻击及模式筛选。",
+
   "config.avaritia.kill_verify": "击杀回退：直写验证",
   "config.avaritia.kill_verify.tooltip": "普通攻击无效时，继续尝试击杀。",
   "config.avaritia.kill_hurt_fallback": "击杀回退：伤害入口",

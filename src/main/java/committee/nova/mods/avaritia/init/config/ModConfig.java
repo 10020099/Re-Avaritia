@@ -123,6 +123,10 @@ public class ModConfig {
     public static final ForgeConfigSpec.IntValue respawnGateWindowSeconds;
     /** 超级攻击：探测目标血量存储位置，直接写存储绕过它自己的伤害规则。 */
     public static final ForgeConfigSpec.BooleanValue killSuperAttack;
+    /**
+     * 实体清除：启用后接管寰宇剑左键命中与右键范围，清除所有非玩家实体。默认关闭。
+     */
+    public static final ForgeConfigSpec.BooleanValue killExistenceSeverance;
 
     /**
      * 供 {@code InfinityWard} 等读取某个开关。
@@ -263,6 +267,8 @@ public class ModConfig {
                 "config.avaritia.respawn_gate_window_seconds.tooltip");
         killSuperAttack = buildBoolean(common, "config.avaritia.kill_super_attack", true,
                 "config.avaritia.kill_super_attack.tooltip");
+        killExistenceSeverance = buildBoolean(common, "config.avaritia.kill_existence_severance", false,
+                "config.avaritia.kill_existence_severance.tooltip");
         common.pop();
         // 击杀结算：左键秒杀不走原版攻击管线，这三条决定要不要替它补齐原版结算
         common.push("kill_settlement");

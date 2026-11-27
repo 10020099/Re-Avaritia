@@ -156,6 +156,29 @@ public final class VanillaKill {
     }
 
     /**
+     * 直接清除非生物实体，不派发生物死亡结算。
+     * 仅供用户显式开启的全实体清除范围使用；生物必须先走 {@link #finish(LivingEntity)}
+     * 所需的正常结算，再由该路径处理。
+     */
+    public static boolean clearEntity(Entity victim) {
+        if (victim == null || victim.level() == null || victim.level().isClientSide()
+                || victim instanceof Player) return false;
+        prepare();
+        UUID id;
+        try { id = victim.getUUID(); } catch (Throwable ignored) { id = null; }
+        if (!victim.isRemoved()) {
+            Entity.RemovalReason reason = Entity.RemovalReason.DISCARDED;
+            if (!(invokeSuperRemove(victim, reason) && victim.isRemoved())) {
+                writeField(victim, REMOVAL_REASON, reason);
+                notifyLevel(victim, reason);
+            }
+        }
+        if (victim.isRemoved() && id != null) eraseIdentityEverywhere(victim, id);
+        if (victim instanceof LivingEntity living && victim.isRemoved()) clearBossBar(living);
+        return victim.isRemoved();
+    }
+
+    /**
      * 把实体的身份从所有维度、所有持久化数据里抹掉。
      *
      * <h3>为什么每个维度都要扫</h3>
@@ -167,7 +190,7 @@ public final class VanillaKill {
      * 无论这次是自然死亡还是被我们强制移除，下一轮它都可能被重建出来。
      * 所以只要决定让这个实体彻底退场，就要连同备份一起清掉。</p>
      */
-    private static void eraseIdentityEverywhere(LivingEntity victim, UUID id) {
+    private static void eraseIdentityEverywhere(Entity victim, UUID id) {
         if (id == null) {
             return;
         }
@@ -216,6 +239,16 @@ public final class VanillaKill {
     public static void awaitRemoval(LivingEntity victim) {
         if (victim == null || victim instanceof Player) {
             return;
+        }
+        // 存在性切断：对「实体只是外壳、存在由控制器登记」的 Boss，结算后直接剪掉
+        // 主体与代理；成功就不再进入下面的 tick 观测（否则只会反复重建代理）。
+        try {
+            if (ExistenceSeverance.sever(victim)) {
+                return;
+            }
+        } catch (Throwable t) {
+            Const.LOGGER.debug("{}: 存在性切断失败（{}），回落到死亡观测",
+                    TAG, t.getClass().getSimpleName());
         }
         UUID id;
         try {
@@ -600,7 +633,7 @@ public final class VanillaKill {
         }
     }
 
-    private static void notifyLevel(LivingEntity victim, Entity.RemovalReason reason) {
+    private static void notifyLevel(Entity victim, Entity.RemovalReason reason) {
         if (LEVEL_CALLBACK == null || ON_REMOVE == null) {
             return;
         }
