@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "avaritia.refmap.json",
   "mixins": [
+    "EnderEyeItemMixin",
     "EnchantmentHelperMixin",
     "FrostWalkerEnchantmentMixin",
     "ItemMixin",
@@ -24,6 +25,7 @@
     "InfinityDropWardMixin",
     "InfinityDieWardMixin",
     "InfinitySyncedHealthReadMixin",
+    "NaturalSpawnerMixin",
     "NetherWartBlockMixin",
     "PlayerMixin",
     "InfinityEatWhenFullMixin",
@@ -69,6 +71,8 @@
   "client": [
     "HideLocalPlayerArmorMixin",
     "HideLocalInfinityArmorMixin",
+    "ClientHorseArmorAccessor",
+    "ClientHorseArmorValueMixin",
     "ItemRendererMixin",
     "LocalPlayerMixin",
     "PlayerRendererMixin",

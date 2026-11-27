@@ -761,7 +761,7 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
                 // 登记主体直达已由上方开关分支处理；此处仅执行原有 AoE。
                 // 回调里先写伤害再判死，与左键的顺序一致。
                 ToolUtils.aoeAttack(player, ModConfig.swordAttackRange.get(), ModConfig.swordRangeDamage.get(),
-                        killMode, ModConfig.isSwordAttackLightning.get(),
+                        killMode, ModConfig.isSwordAttackLightning.get(), InfinitySwordItem::canHitInRange,
                         (victim, source) -> {
                             if (committee.nova.mods.avaritia.ward.ExternalHealthDrain.tryAttack(victim, source)) {
                                 return;
@@ -773,7 +773,8 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
             } else {
                 // 开关关闭：完全走原有逻辑，一行都不变。
                 ToolUtils.aoeAttack(player, ModConfig.swordAttackRange.get(), ModConfig.swordRangeDamage.get(),
-                        killMode, ModConfig.isSwordAttackLightning.get(), null, true);
+                        killMode, ModConfig.isSwordAttackLightning.get(), InfinitySwordItem::canHitInRange,
+                        null, true);
             }
             player.getCooldowns().addCooldown(heldItem.getItem(), 20);
         }
@@ -784,10 +785,21 @@ public class InfinitySwordItem extends SwordItem implements InitEnchantItem, ISw
     /** 实体清除模式接管右键范围：所有非玩家实体，不使用普通/杀戮模式筛选。 */
     private void clearRightClickRange(ServerLevel level, Player player) {
         committee.nova.mods.avaritia.ward.ExistenceSeverance.clearNearby(
-                level, player, Math.max(1.0D, ModConfig.swordAttackRange.get()), target -> {
+                level, player, Math.max(1.0D, ModConfig.swordAttackRange.get()),
+                InfinitySwordItem::canHitInRange, target -> {
                     var source = player.damageSources().source(ModDamageTypes.INFINITY, target, player);
                     this.die(target, source);
                 });
+    }
+
+    /**
+     * 剑右键范围（AoE 与实体清除）共用的目标筛选。
+     *
+     * <p>只排除配置里明确列出的实体类型，默认名单为空；不内置任何"安全类型"。
+     * 左键直接攻击不走这里——黑名单只影响范围攻击。</p>
+     */
+    private static boolean canHitInRange(Entity entity) {
+        return !ToolUtils.isSwordAoeExcluded(entity);
     }
 
 

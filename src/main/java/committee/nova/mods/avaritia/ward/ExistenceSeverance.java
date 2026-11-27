@@ -94,6 +94,16 @@ public final class ExistenceSeverance {
      */
     public static void clearNearby(ServerLevel level, Player player, double radius,
                                    java.util.function.Consumer<LivingEntity> settle) {
+        clearNearby(level, player, radius, null, settle);
+    }
+
+    /**
+     * @param targetFilter 额外目标筛选；返回 {@code false} 的目标完全不参与清除
+     *                     （用于剑范围攻击的实体黑名单）
+     */
+    public static void clearNearby(ServerLevel level, Player player, double radius,
+                                   java.util.function.Predicate<Entity> targetFilter,
+                                   java.util.function.Consumer<LivingEntity> settle) {
         if (!enabled() || level == null || player == null || player.level() != level
                 || settle == null || !Double.isFinite(radius) || radius < 0) return;
         AABB area = player.getBoundingBox().inflate(radius);
@@ -105,7 +115,8 @@ public final class ExistenceSeverance {
         }
         Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         List<Registry> registries = registries();
-        int registered = 0, proxiesAdded = 0, livingRemoved = 0, nonLivingRemoved = 0, playersSkipped = 0;
+        int registered = 0, proxiesAdded = 0, livingRemoved = 0, nonLivingRemoved = 0, playersSkipped = 0,
+                filtered = 0;
         for (Registry registry : registries) {
             Spec spec = registry.spec;
             for (Container container : spec.containers) {
@@ -123,6 +134,10 @@ public final class ExistenceSeverance {
                         playersSkipped++;
                         continue;
                     }
+                    if (targetFilter != null && !targetFilter.test(proxy)) {
+                        filtered++;
+                        continue;
+                    }
                     if (victims.add(proxy)) proxiesAdded++;
                 }
             }
@@ -132,6 +147,10 @@ public final class ExistenceSeverance {
             if (entity == player || entity.level() != level || entity.isRemoved()) continue;
             if (entity instanceof Player) {
                 playersSkipped++;
+                continue;
+            }
+            if (targetFilter != null && !targetFilter.test(entity)) {
+                filtered++;
                 continue;
             }
             try {
@@ -149,8 +168,8 @@ public final class ExistenceSeverance {
                 Const.LOGGER.warn("存在性切断: 范围实体 {} 清除失败", entity.getType(), failure);
             }
         }
-        Const.LOGGER.info("存在性切断: 右键全实体清除（主体结构={}，登记主体={}，登记代理补入={}，范围候选={}，生物结算={}，非生物移除={}，玩家豁免={}）",
-                registries.size(), registered, proxiesAdded, considered, livingRemoved, nonLivingRemoved, playersSkipped);
+        Const.LOGGER.info("存在性切断: 右键全实体清除（主体结构={}，登记主体={}，登记代理补入={}，范围候选={}，生物结算={}，非生物移除={}，玩家豁免={}，黑名单排除={}）",
+                registries.size(), registered, proxiesAdded, considered, livingRemoved, nonLivingRemoved, playersSkipped, filtered);
     }
 
     /** 左键路径：在横扫、普通伤害与超级攻击之前接管命中，结算后立即移除目标。 */

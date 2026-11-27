@@ -541,6 +541,19 @@ public class ToolUtils {
 
 
     /**
+     * 「剑范围攻击实体黑名单」判定。
+     *
+     * <p>按实体类型 ID 精确匹配，名单完全由配置决定，默认空。
+     * 刻意不内置任何"安全排除"——伪装成矿车、展示框之类的目标同样应当可被命中，
+     * 是否排除交给玩家自己配置。</p>
+     */
+    public static boolean isSwordAoeExcluded(@Nullable Entity entity) {
+        if (entity == null) return false;
+        ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        return id != null && ModConfig.swordAttackEntityBlacklist.get().contains(id.toString());
+    }
+
+    /**
      * 范围攻击
      *
      * @param player     玩家
@@ -550,7 +563,17 @@ public class ToolUtils {
      * @param lightOn    使用闪电
      */
     public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal, boolean lightOn) {
-        aoeAttack(player, range, damage, hurtAnimal, lightOn, null, false);
+        aoeAttack(player, range, damage, hurtAnimal, lightOn, null, null, false);
+    }
+
+    /**
+     * 范围攻击（可指定额外目标筛选）。
+     *
+     * @param targetFilter 攻击前执行的额外目标条件，{@code null} 表示不筛选
+     */
+    public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal, boolean lightOn,
+                                 @Nullable Predicate<Entity> targetFilter) {
+        aoeAttack(player, range, damage, hurtAnimal, lightOn, targetFilter, null, false);
     }
 
     /**
@@ -572,12 +595,24 @@ public class ToolUtils {
     public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal,
                                  boolean lightOn,
                                  @Nullable java.util.function.BiConsumer<LivingEntity, DamageSource> onLivingHit) {
-        aoeAttack(player, range, damage, hurtAnimal, lightOn, onLivingHit, false);
+        aoeAttack(player, range, damage, hurtAnimal, lightOn, null, onLivingHit, false);
     }
 
     /** Sword-only option keeps a player's own tamed TLM maids out of its damage and lightning cohort. */
     public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal,
                                  boolean lightOn,
+                                 @Nullable java.util.function.BiConsumer<LivingEntity, DamageSource> onLivingHit,
+                                 boolean protectOwnedMaids) {
+        aoeAttack(player, range, damage, hurtAnimal, lightOn, null, onLivingHit, protectOwnedMaids);
+    }
+
+    /**
+     * 范围攻击完整入口：额外筛选 + 生物命中回调 + 自家女仆保护。
+     *
+     * <p>@Nullable 参数在方法体内统一兜底，调用方不必自己造空实现。</p>
+     */
+    public static void aoeAttack(Player player, float range, float damage, boolean hurtAnimal, boolean lightOn,
+                                 @Nullable Predicate<Entity> targetFilter,
                                  @Nullable java.util.function.BiConsumer<LivingEntity, DamageSource> onLivingHit,
                                  boolean protectOwnedMaids) {
         if (player.level().isClientSide) return;
@@ -586,6 +621,7 @@ public class ToolUtils {
         List<Entity> toAttack = player.level().getEntities(player, aabb);
         DamageSource src = player.damageSources().source(ModDamageTypes.INFINITY, player, player);
         toAttack.stream()
+                .filter(entity -> targetFilter == null || targetFilter.test(entity))
 //                .filter(entity -> entity instanceof LivingEntity)
 //                .filter(entity -> !(entity instanceof Npc))
                 .filter(entity -> {
