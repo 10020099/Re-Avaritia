@@ -1,6 +1,11 @@
 package committee.nova.mods.avaritia.init.mixins;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import committee.nova.mods.avaritia.ward.KickWard;
+import committee.nova.mods.avaritia.ward.PlayerLogoutContext;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +24,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(PlayerList.class)
 public abstract class InfinityPlayerListMixin {
+
+    @WrapOperation(method = "remove(Lnet/minecraft/server/level/ServerPlayer;)V",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/server/level/ServerLevel;removePlayerImmediately(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/entity/Entity$RemovalReason;)V"),
+            require = 1, allow = 1)
+    private void avaritia$logoutEntity(ServerLevel level, ServerPlayer player, Entity.RemovalReason reason,
+                                       Operation<Void> original) {
+        PlayerLogoutContext.removePlayerEntity(level, player, reason,
+                () -> original.call(level, player, reason));
+    }
 
     @Inject(method = "remove", at = @At("HEAD"), cancellable = true)
     private void avaritia$blockRemove(ServerPlayer player, CallbackInfo ci) {

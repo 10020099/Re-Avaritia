@@ -231,6 +231,10 @@ public final class ErasureWard {
 
     /** EntityTickList has no removal reason; only stop a confirmed attack erasure. */
     public static boolean shouldWardTickListRemoval(Entity entity) {
+        // 已断线玩家的原版注销必须连同 tick 列表一并清理，即使攻击修复窗口尚未结束。
+        if (PlayerLogoutContext.isCleaning(entity)) {
+            return false;
+        }
         if (!(entity instanceof LivingEntity living) || !InfinityWard.ERASURE_WARD) {
             return false;
         }

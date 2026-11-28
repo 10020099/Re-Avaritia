@@ -2,6 +2,7 @@ package committee.nova.mods.avaritia.core.launch;
 
 import committee.nova.mods.avaritia.ward.InfinityWard;
 import committee.nova.mods.avaritia.ward.LifecycleWard;
+import committee.nova.mods.avaritia.ward.PlayerLogoutContext;
 import committee.nova.mods.avaritia.ward.StackWard;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -103,6 +104,11 @@ public final class WardByteHooks {
                 return false;
             }
             if (!(obj instanceof LivingEntity living)) {
+                return false;
+            }
+            // 已确认断线且仅处于原版单次注销清理：保留真实原因供下层正确移出索引。
+            // 不改变生命期保护判定本身，破坏性原因仍由各移除闸独立拦截。
+            if (PlayerLogoutContext.isCleaning(living)) {
                 return false;
             }
             // ★ 注意：isLifecycleProtected 内部会读 entity.getRemovalReason()，

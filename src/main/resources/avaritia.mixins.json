@@ -63,6 +63,7 @@
     "InfinityServerChunkCacheWardMixin",
     "InfinityServerLevelWardMixin",
     "InfinityEntityLookupWardMixin",
+    "InfinityEntitySectionMoveMixin",
     "InfinityEntitySectionWardMixin",
     "InfinityEntitySaveHealthMixin"
   ],

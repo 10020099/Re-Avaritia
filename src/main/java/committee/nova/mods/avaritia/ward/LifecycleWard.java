@@ -110,6 +110,9 @@ public final class LifecycleWard {
      * 「非销毁原因 + 可信栈」是正常跨维度 / 卸载 / 重生，必须放行。</p>
      */
     public static boolean shouldBlockRemoval(Entity entity, Entity.RemovalReason reason) {
+        if (PlayerLogoutContext.allowsRemoval(entity, reason)) {
+            return false;
+        }
         if (!isProtectedLiving(entity)) {
             return false;
         }
