@@ -697,6 +697,8 @@
   "config.avaritia.ward.aim.tooltip": "防止外力轉動或鎖定你的視角。",
   "config.avaritia.ward.aim_camera": "防視角鎖定進階",
   "config.avaritia.ward.aim_camera.tooltip": "加強防視角鎖定；可能影響自由視角和過場動畫。",
+  "config.avaritia.ward.occlusion": "防遮擋",
+  "config.avaritia.ward.occlusion.tooltip": "穿齊受保護四甲時，攔截額外貼圖、黑幕、掃描條紋、全螢幕濾鏡及空氣中的額外霧色和濃霧。預設關閉；可能影響全螢幕地圖、瞄準鏡、過場和自訂霧效。正常介面、水下等環境和聲音保留。",
   "config.avaritia.kill_super_attack": "超級攻擊",
   "config.avaritia.kill_super_attack.tooltip": "一擊擊殺普通攻擊無法擊殺的目標。",
   "config.avaritia.kill_verify.tooltip": "普通攻擊無效時，繼續嘗試擊殺。",

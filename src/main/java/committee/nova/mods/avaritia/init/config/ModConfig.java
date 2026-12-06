@@ -104,8 +104,8 @@ public class ModConfig {
 
     // ---- 无尽套防护：机制开关 ----
     /**
-     * <p>对外只暴露 4 个开关：<b>超级防御</b>（总管，整合全部防御分层）、
-     * <b>防位置锁定</b>、<b>防视角锁定</b>、<b>防视角锁定进阶</b>。
+     * <p>超级防御整合生命期防护；防位置锁定、防视角锁定、防视角锁定进阶、
+     * 防遮挡及防复活闸分别提供独立开关。
      * 其余分层（血量 / 地板 / 清除 / 读数 / 领域 / 死亡态 / 掉落 / die 入口 / 上限 /
      * 权威 / 满血锁 / 身份 / 防踢 / 防缴械 / 客户端死亡界面 / 客户端修复 / 重生拦截 /
      * 效果 / 环境 / NBT / 能力 / kill 入口 / hurt 硬拦截 / 维度过渡 / 字节码守卫）
@@ -119,8 +119,14 @@ public class ModConfig {
     public static final ForgeConfigSpec.BooleanValue wardMobility;
     /** 防视角锁定：外力不应替玩家转视角（客户端 + 服务端写守卫，含画面抖动/极端 FOV 抑制）。 */
     public static final ForgeConfigSpec.BooleanValue wardAim;
-    /** 防视角锁定进阶：相机层偏离校正（对付只改相机不改朝向字段的实现）。 */
+    /** 防视角锁定进阶：独立输入基准与镜头、插值和视野防护。 */
     public static final ForgeConfigSpec.BooleanValue wardAimCamera;
+    /** Explicit capability:class#method compatibility exceptions; no default third-party entries. */
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> wardAimAllow;
+    /** 防遮挡：客户端过滤游戏中的大面积额外覆盖，独立于视角与超级防御。 */
+    public static final ForgeConfigSpec.BooleanValue wardOcclusion;
+    /** 可选放行规则：texture:资源、shader:资源、source:完整类名#方法，支持 *。 */
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> wardOcclusionAllow;
     /** 补位复活截断闸：判死登记窗口期内，同类型同维度的替身实体进不了世界。默认关闭。 */
     public static final ForgeConfigSpec.BooleanValue wardRespawnGate;
     /** 补位复活闸的拦截窗口（秒）：登记时刻固化，中途改配置不影响已登记条目。1 ~ 86400（一天）。 */
@@ -140,7 +146,7 @@ public class ModConfig {
      * 所以这里统一 try-catch，拿不到就返回 {@code null} 表示「还不知道」，
      * 由调用方回落到默认值，等配置加载完成后再 {@code InfinityWard.refresh()} 一次。</p>
      *
-     * @param key 开关 key（{@code super_defense} / {@code mobility} / {@code aim} / {@code aim_camera}）
+     * @param key 开关 key（super_defense / mobility / aim / aim_camera / occlusion / respawn_gate）
      * @return 配置值；未加载或 key 未知时返回 {@code null}
      */
     public static Boolean wardSwitch(String key) {
@@ -150,6 +156,7 @@ public class ModConfig {
                 case "mobility" -> wardMobility;
                 case "aim" -> wardAim;
                 case "aim_camera" -> wardAimCamera;
+                case "occlusion" -> wardOcclusion;
                 case "respawn_gate" -> wardRespawnGate;
                 default -> null;
             };
@@ -260,7 +267,7 @@ public class ModConfig {
         wardRegenPercent = buildDouble(common, "config.avaritia.ward_regen_percent", 5.0, 0.1, 100.0,
                 "config.avaritia.ward_regen_percent.tooltip");
         common.pop();
-        // 机制开关：超级防御（总管）+ 三个独立开关
+        // 机制开关：生命期总闸与位置、视角、遮挡、复活闸分别配置。
         common.push("ward_switch");
         wardSuperDefense = buildBoolean(common, "config.avaritia.ward.super_defense", true,
                 "config.avaritia.ward.super_defense.tooltip");
@@ -270,6 +277,16 @@ public class ModConfig {
                 "config.avaritia.ward.aim.tooltip");
         wardAimCamera = buildBoolean(common, "config.avaritia.ward.aim_camera", false,
                 "config.avaritia.ward.aim_camera.tooltip");
+        wardAimAllow = common.comment("Optional aim exceptions: rotation:class#method, camera:class#method, fov:class#method, observer:class#method. Supports *. camera:* disables advanced camera enforcement; empty by default.")
+                .defineListAllowEmpty("aim_allow", List.<String>of(), value -> value instanceof String rule
+                        && (rule.startsWith("rotation:") || rule.startsWith("camera:") || rule.startsWith("fov:") || rule.startsWith("observer:")));
+        wardOcclusion = buildBoolean(common, "config.avaritia.ward.occlusion", false,
+                "config.avaritia.ward.occlusion.tooltip");
+        wardOcclusionAllow = common
+                .comment("Optional anti-obstruction allow rules: texture:namespace:path, shader:namespace:path or source:fully.qualified.Class#method. Wildcard * is supported. Empty by default.")
+                .defineListAllowEmpty("occlusion_allow", List.<String>of(),
+                        value -> value instanceof String rule && !rule.isBlank()
+                                && (rule.startsWith("texture:") || rule.startsWith("shader:") || rule.startsWith("source:")));
         wardRespawnGate = buildBoolean(common, "config.avaritia.ward.respawn_gate", false,
                 "config.avaritia.ward.respawn_gate.tooltip");
         respawnGateWindowSeconds = buildInt(common, "config.avaritia.respawn_gate_window_seconds", 60, 1, 86400,

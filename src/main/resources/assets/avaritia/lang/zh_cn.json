@@ -797,6 +797,8 @@
   "config.avaritia.ward.aim.tooltip": "防止外力转动或锁定你的视角。",
   "config.avaritia.ward.aim_camera": "防视角锁定进阶",
   "config.avaritia.ward.aim_camera.tooltip": "进一步防止视角被锁定；可能影响自由视角和过场动画。",
+  "config.avaritia.ward.occlusion": "防遮挡",
+  "config.avaritia.ward.occlusion.tooltip": "穿齐受保护四甲时，拦截额外贴图、黑幕、扫描条纹、全屏滤镜及空气中的额外雾色和浓雾。默认关闭；可能影响全屏地图、瞄准镜、过场和自定义雾效。正常界面、水下等环境和声音保留。",
   "config.avaritia.kill_super_attack": "超级攻击",
   "config.avaritia.kill_super_attack.tooltip": "用一击击杀普通攻击无法击杀的目标。",
   "config.avaritia.kill_existence_severance": "实体清除（左键+右键）",

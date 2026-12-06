@@ -1,220 +1,415 @@
 package committee.nova.mods.avaritia.ward.aim;
 
+import committee.nova.mods.avaritia.init.config.ModConfig;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import org.spongepowered.asm.mixin.transformer.meta.MixinMerged;
+
+import java.lang.reflect.Method;
+import java.security.CodeSource;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.WeakHashMap;
 
-/**
- * <h3>A7 视角写入源守卫（客户端）——「鼠标链之外不许转玩家」</h3>
- *
- * <p>堵住 A1/A3 的盲区：<b>客户端事件总线里的硬写</b>。有模组在 ClientTickEvent /
- * ViewportEvent 等事件里直接调 {@code setYRot/setXRot}（甚至裸写 {@code yRotO}
- * 等六个字段）拖着玩家转——写入发生在客户端，服务端 A2 看不见；玩家朝向被一起拖走，
- * A3 的「相机与玩家朝向偏离」判定永远不成立。</p>
- *
- * <h2>判据：写入路径，不是写入值</h2>
- * <p>1.20.1 玩家朝向的<b>正常来源有且只有一条链</b>（字节码验证过，全 client jar
- * 里 {@code Entity.turn} 的调用者只有 MouseHandler 一个）：</p>
- * <pre>
- *   MouseHandler.m_91523_ (turnPlayer)
- *     → LocalPlayer.m_19884_ (turn)
- *       → m_146926_ (setXRot) + m_146922_ (setYRot)
- * </pre>
- * <p>其余合法写入全部走「绝对坐标/朝向同步」入口（服务器位置包 →
- * {@code absMoveTo/moveTo}；骑乘、睡觉走各自专用状态，A1 已放行）。
- * 所以规则只有一条：<b>受保护玩家的 setYRot/setXRot/setRot，调用栈里若既不在
- * turn 链上、也不是绝对同步路径，一律拒绝</b>。判定不出现任何模组名。</p>
- *
- * <h2>裸字段写入的兜底（tick 对账）</h2>
- * <p>{@code yRotO/yRotLast/yHeadRotO} 等旧值字段是 protected，绕过 setter 的
- * 裸写在 {@code LocalPlayer.tick} 的对账钩子里恢复（见 {@code AimTickWardMixin}）：
- * 发现真实朝向（本类认可的最后值）与旧值字段不一致就直接改回。</p>
- *
- * <h2>栈识别的实现与代价</h2>
- * <ul>
- *   <li>栈采样用 {@code StackWalker}（java.lang，1.9+），只取 {@code depth ≤ 12}
- *       的帧做匹配，命中一次缓存到「本 tick 已放行」，同 tick 后续写入 O(1)。</li>
- *   <li>代价：受保护玩家的每次朝向写入多一次浅栈采样。普通玩家（没穿四件套）
- *       在入口处就短路，零成本。</li>
- *   <li>放行窗口：turn 链写入后本 tick 内继续调 setYRot（mod 的「微调跟手」类）
- *       也会被拒绝——这是有意为之：正常玩家永远不需要鼠标链之外的第二笔写入。</li>
- * </ul>
- *
- * <p>开关：挂在「防视角锁定」（{@code aim}）之下，不需要独立开关——
- * 它是 A1 在客户端的补全，语义相同（外力不许转玩家）。</p>
- */
+/** Per-call provenance and an independent local-player rotation ledger. No per-tick trust windows. */
 public final class AimSourceWard {
-
-    private AimSourceWard() {
-    }
-
-    private static final org.apache.logging.log4j.Logger LOGGER =
-            org.apache.logging.log4j.LogManager.getLogger("Avaritia/Aim");
-
-    // ---------------------------------------------------------------- 白名单栈帧
-    /**
-     * 合法写入的栈帧指纹（SRG 名，1.20.1 映射表核对过）：
-     * <ul>
-     *   <li>{@code MouseHandler.m_91523_} = turnPlayer（鼠标输入的入口）</li>
-     *   <li>{@code Entity.m_19884_} = turn（turnPlayer 的直接下游，setYRot/setXRot 的发起者）</li>
-     *   <li>{@code Entity.m_19915_} = setRot（绝对同步路径的成员，位置包由它落朝向）</li>
-     *   <li>{@code Entity.m_19890_} = absMoveTo（传送/骑乘/登录的绝对同步）</li>
-     *   <li>{@code Entity.m_7678_} = moveTo（同上，非 abs 变体）</li>
-     *   <li>{@code ClientPacketListener.m_5682_} = handleMovePlayer（服务器传送/对齐包）</li>
-     *   <li>{@code ClientPacketListener.m_5998_} = handleLogin（登录同步）</li>
-     *   <li>{@code ClientPacketListener.m_6403_} = handleSetEntityPassengersPacket（骑乘同步）</li>
-     *   <li>{@code ClientPacketListener.m_7410_} = handleMoveVehicle（载具位置包）</li>
-     *   <li>{@code ClientPacketListener.m_7992_} = handleRespawn（重生同步）</li>
-     * </ul>
-     * 以上来自 ClientPacketListener 对 LocalPlayer.m_146922_ 的全部调用点（javap 核对，
-     * 客户端本地玩家的服务器同步只走这五个宿主）。
-     */
-    private static final Set<String> TRUSTED_FRAMES = Set.of(
-            // —— SRG 名（生产环境运行时真名） ——
-            "m_91523_",   // MouseHandler.turnPlayer
-            "m_19884_",   // Entity.turn
-            "m_19915_",   // Entity.setRot(FF)（绝对同步的朝向落点）
-            "m_19890_",   // Entity.absMoveTo
-            "m_7678_",    // Entity.moveTo
-            "m_5682_",    // ClientPacketListener.handleMovePlayer
-            "m_5998_",    // ClientPacketListener.handleLogin
-            "m_6403_",    // ClientPacketListener.handleSetEntityPassengersPacket
-            "m_7410_",    // ClientPacketListener.handleMoveVehicle
-            "m_7992_",    // ClientPacketListener.handleRespawn
-            // —— Mojmap 名（开发环境 runClient 下 StackWalker 看到的名字） ——
-            "turnPlayer", "turn", "setRot", "absMoveTo", "moveTo",
-            "handleMovePlayer", "handleLogin", "handleSetEntityPassengersPacket",
-            "handleMoveVehicle", "handleRespawn"
-    );
-
-    // ---------------------------------------------------------------- per-tick 缓存
-
-    /** 本 tick 已判定过的玩家：UUID → 已判定（放行/拒绝）。tick 边界清空。 */
-    private static final Map<UUID, Boolean> DECIDED = new ConcurrentHashMap<>();
-    private static volatile long decidedTick = -1;
-
-    private static void rolloverTick(long now) {
-        if (now != decidedTick) {
-            decidedTick = now;
-            DECIDED.clear();
+    private static final String SELF = AimSourceWard.class.getPackageName() + ".";
+    private static final String MIXINS = "committee.nova.mods.avaritia.init.mixins.";
+    private static final StackWalker WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+    private static final Set<String> ENTITY_BRIDGES = Set.of("setYRot", "m_146922_", "setXRot", "m_146926_",
+            "setRot", "m_19915_", "turn", "m_19884_", "lookAt", "m_7618_", "moveTo", "m_7678_",
+            "absMoveTo", "m_19890_");
+    private static final Map<Entity, State> STATES = new WeakHashMap<>();
+    private static final ThreadLocal<Object> CAMERA_WRITE = new ThreadLocal<>();
+    private static final ThreadLocal<Deque<Entity>> ROTATION_WRITE = new ThreadLocal<>();
+    private static final ClassValue<Boolean> GAME = new ClassValue<>() {
+        @Override protected Boolean computeValue(Class<?> type) {
+            boolean forge = type.getName().startsWith("net.minecraftforge.client.event.");
+            if (!forge && !type.getName().startsWith("net.minecraft.")) return false;
+            try {
+                Class<?> anchor = forge ? net.minecraftforge.common.MinecraftForge.class : Entity.class;
+                CodeSource source = type.getProtectionDomain().getCodeSource();
+                return source != null && source.equals(anchor.getProtectionDomain().getCodeSource())
+                        && type.getClassLoader() == anchor.getClassLoader();
+            } catch (SecurityException denied) { return false; }
         }
-    }
+    };
 
-    // ---------------------------------------------------------------- 主判定
+    private AimSourceWard() { }
+    private record Source(String key, String owner, String method, boolean game, boolean internal) { }
 
-    /**
-     * 客户端朝向写守卫（由 {@code AimEntityMixin} 在客户端侧调用）。
-     *
-     * @param entity 写入目标
-     * @param isYaw  true=yaw / false=pitch
-     * @return true = 拒绝本次写入
-     */
-    public static boolean shouldBlockClientRotation(net.minecraft.world.entity.Entity entity,
-                                                    boolean isYaw, long gameTime) {
-        if (!AimWard.AIM) {
-            return false;
-        }
-        if (!(entity instanceof net.minecraft.world.entity.player.Player player)) {
-            return false;
-        }
-        if (!AimWard.isProtectedPlayer(player)) {
-            return false;
-        }
-        // 原版接管：睡觉 / 死亡 / 骑乘，A1 同款放行
-        if (player.isSleeping() || player.isDeadOrDying() || player.isPassenger()) {
-            return false;
-        }
-        rolloverTick(gameTime);
-        UUID id = player.getUUID();
-        Boolean decided = DECIDED.get(id);
-        if (decided != null) {
-            return !decided;   // 本 tick 已判定：放行过就继续放行，拒绝过就继续拒绝
-        }
-        boolean trusted = isFromTrustedSource();
-        DECIDED.put(id, trusted);
-        if (!trusted && LOGGER.isDebugEnabled()) {
-            LOGGER.debug("[avaritia] A7：拦截非鼠标链的客户端朝向写入（{}）", isYaw ? "yaw" : "pitch");
-        }
-        return !trusted;
-    }
-
-    /**
-     * 当前调用栈是否来自合法写入链。
-     * 浅采样：turnPlayer→turn→setYRot 之间最多隔几帧，12 帧足够；
-     * 命中任一可信帧即放行（模组在事件里转调 turn 的合法包装也命中）。
-     */
-    private static boolean isFromTrustedSource() {
+    private static boolean ownMerged(StackWalker.StackFrame frame) {
         try {
-            return StackWalker.getInstance().walk(stream -> {
-                int depth = 0;
-                java.util.Iterator<StackWalker.StackFrame> it = stream.iterator();
-                while (it.hasNext()) {
-                    StackWalker.StackFrame f = it.next();
-                    if (++depth > 12) {
-                        break;
-                    }
-                    if (TRUSTED_FRAMES.contains(f.getMethodName())) {
-                        return true;
-                    }
-                }
+            Method method = frame.getDeclaringClass().getDeclaredMethod(frame.getMethodName(), frame.getMethodType().parameterArray());
+            MixinMerged merged = method.getAnnotation(MixinMerged.class);
+            return merged != null && merged.mixin().startsWith(MIXINS);
+        } catch (ReflectiveOperationException | LinkageError | SecurityException absent) { return false; }
+    }
+
+    private static boolean engine(StackWalker.StackFrame frame) {
+        if (!GAME.get(frame.getDeclaringClass())) return false;
+        try {
+            if (frame.getMethodName().equals("<init>")) return true;
+            Method method = frame.getDeclaringClass().getDeclaredMethod(frame.getMethodName(), frame.getMethodType().parameterArray());
+            return method.getAnnotation(MixinMerged.class) == null;
+        } catch (ReflectiveOperationException | LinkageError | SecurityException absent) { return false; }
+    }
+
+    private static Source source() {
+        return WALKER.walk(frames -> frames.limit(64).filter(frame -> {
+            String owner = frame.getClassName(), name = frame.getMethodName();
+            if (owner.startsWith(SELF) || owner.startsWith(MIXINS) || owner.startsWith("java.")
+                    || owner.startsWith("jdk.") || owner.startsWith("sun.") || owner.startsWith("org.spongepowered.")
+                    || owner.startsWith("com.llamalad7.")) return false;
+            if (ownMerged(frame)) return false;
+            if (owner.startsWith("net.minecraftforge.client.event.")) return false;
+            if (owner.equals("net.minecraft.client.Minecraft")
+                    && Set.of("setCameraEntity", "m_91118_").contains(name)) return false;
+            if (!engine(frame)) return true;
+            if ((owner.equals("net.minecraft.world.entity.Entity") || owner.equals("net.minecraft.server.level.ServerPlayer"))
+                    && ENTITY_BRIDGES.contains(name)) return false;
+            if (owner.equals("net.minecraft.client.Camera") && !name.equals("setup") && !name.equals("m_90575_")) return false;
+            return true;
+        }).findFirst().map(frame -> new Source(frame.getClassName() + "#" + frame.getMethodName(),
+                frame.getClassName(), frame.getMethodName(), engine(frame), false))
+                .orElse(new Source("unknown", "", "", false, false)));
+    }
+
+    private static boolean named(Source source, String owner, String... names) {
+        return source.game && source.owner.equals(owner) && List.of(names).contains(source.method);
+    }
+
+    public static boolean allowed(String capability, String value) {
+        try {
+            for (String rule : ModConfig.wardAimAllow.get()) {
+                int split = rule.indexOf(':');
+                if (split > 0 && rule.substring(0, split).equals(capability) && glob(rule.substring(split + 1), value)) return true;
+            }
+        } catch (IllegalStateException notLoaded) { }
+        return false;
+    }
+
+    private static boolean glob(String pattern, String value) {
+        int p = 0, v = 0, star = -1, retry = 0;
+        while (v < value.length()) {
+            if (p < pattern.length() && pattern.charAt(p) == value.charAt(v)) { p++; v++; }
+            else if (p < pattern.length() && pattern.charAt(p) == '*') { star = p++; retry = v; }
+            else if (star >= 0) { p = star + 1; v = ++retry; }
+            else return false;
+        }
+        while (p < pattern.length() && pattern.charAt(p) == '*') p++;
+        return p == pattern.length();
+    }
+
+    private static boolean permitted(Source origin, String capability) { return allowed(capability, origin.key); }
+
+    public static boolean permittedCurrent(String capability) {
+        return permitted(source(), capability);
+    }
+
+    private static boolean eventConstructor(String eventClass, String... setters) {
+        return WALKER.walk(frames -> {
+            boolean sawSetter = false;
+            var iterator = frames.iterator();
+            while (iterator.hasNext()) {
+                StackWalker.StackFrame frame = iterator.next();
+                String owner = frame.getClassName(), method = frame.getMethodName();
+                if (owner.startsWith("committee.nova.mods.avaritia.ward.aim.") || owner.startsWith(MIXINS)
+                        || owner.startsWith("java.") || owner.startsWith("jdk.")
+                        || owner.startsWith("org.spongepowered.") || owner.startsWith("com.llamalad7.")) continue;
+                if (owner.equals(eventClass) && List.of(setters).contains(method)) { sawSetter = true; continue; }
+                if (sawSetter && owner.equals(eventClass) && method.equals("<init>")) return true;
                 return false;
-            });
-        } catch (Throwable broken) {
-            // 栈采样失败：宁可放行也不能把正常玩家锁死视角
+            }
+            return false;
+        });
+    }
+
+    public static boolean isFovModifierInitialization() {
+        return eventConstructor("net.minecraftforge.client.event.ComputeFovModifierEvent", "setNewFovModifier");
+    }
+
+    public static boolean isViewportAnglesInitialization() {
+        return eventConstructor("net.minecraftforge.client.event.ViewportEvent$ComputeCameraAngles", "setYaw", "setPitch", "setRoll");
+    }
+
+    public static boolean isViewportFovInitialization() {
+        return eventConstructor("net.minecraftforge.client.event.ViewportEvent$ComputeFov", "setFOV");
+    }
+
+    private static boolean teleportSource(Source origin) {
+        if (origin.game && origin.owner.startsWith("net.minecraft.server.commands.")) return true;
+        return named(origin, "net.minecraft.server.level.ServerPlayer", "teleportTo", "m_8999_", "m_264318_", "m_6021_",
+                "restoreFrom", "m_9015_", "changeDimension", "m_5489_", "startRiding", "m_7998_",
+                "startSleeping", "m_5802_", "stopSleepInBed", "m_6145_", "stopSleeping", "m_5796_")
+                || named(origin, "net.minecraft.server.network.ServerGamePacketListenerImpl", "teleport", "m_9774_", "m_9780_")
+                || named(origin, "net.minecraft.world.entity.Entity", "teleportTo", "m_264318_", "changeDimension", "m_5489_", "startRiding", "m_7998_", "recreateFromPacket", "m_141965_")
+                || origin.game && origin.owner.startsWith("net.minecraft.world.entity.vehicle.")
+                && Set.of("clampRotation", "m_38321_", "positionRider", "m_19956_", "onPassengerTurned", "m_7340_").contains(origin.method);
+    }
+
+    public static boolean trustedRotation() {
+        Source origin = source();
+        if (permitted(origin, "rotation")) return true;
+        if (named(origin, "net.minecraft.client.MouseHandler", "turnPlayer", "m_91523_")) return true;
+        if (named(origin, "net.minecraft.client.player.LocalPlayer", "turn", "m_19884_")
+                && WALKER.walk(frames -> frames.anyMatch(frame -> frame.getClassName().equals("net.minecraft.client.MouseHandler")
+                && List.of("turnPlayer", "m_91523_").contains(frame.getMethodName())))) return true;
+        if (named(origin, "net.minecraft.client.multiplayer.ClientPacketListener", "handleLogin", "m_5998_",
+                "handleRespawn", "m_7992_", "handleSetEntityPassengersPacket", "m_6403_")) return true;
+        if (named(origin, "net.minecraft.server.network.ServerGamePacketListenerImpl", "handleMovePlayer", "m_7185_")) return true;
+        if (teleportSource(origin)) return true;
+        return origin.game && origin.owner.startsWith("net.minecraft.world.entity.")
+                && Set.of("stopSleepInBed", "m_6145_", "stopSleeping", "m_5796_").contains(origin.method);
+    }
+
+    private static boolean vanillaCameraSetupCall() {
+        return WALKER.walk(frames -> {
+            boolean[] sawSetup = {false};
+            var iterator = frames.iterator();
+            while (iterator.hasNext()) {
+                StackWalker.StackFrame frame = iterator.next();
+                String owner = frame.getClassName(), method = frame.getMethodName();
+                if (!sawSetup[0]) {
+                    if (owner.equals("net.minecraft.client.Camera") && Set.of("setup", "m_90575_").contains(method)) sawSetup[0] = true;
+                    continue;
+                }
+                if (owner.startsWith(SELF) || owner.startsWith(MIXINS) || owner.startsWith("java.")
+                        || owner.startsWith("org.spongepowered.") || owner.startsWith("com.llamalad7.")) continue;
+                return engine(frame) && owner.equals("net.minecraft.client.renderer.GameRenderer")
+                        && Set.of("renderLevel", "m_109089_").contains(method);
+            }
+            return false;
+        });
+    }
+
+    public static boolean trustedCamera() {
+        Source origin = source();
+        return CAMERA_WRITE.get() != null || vanillaCameraSetupCall() || permitted(origin, "camera");
+    }
+
+    public static boolean cameraWriteAllowed(Object camera) {
+        return CAMERA_WRITE.get() == camera || trustedCamera();
+    }
+
+    public static void cameraWrite(Object camera, Runnable operation) {
+        Object previous = CAMERA_WRITE.get();
+        CAMERA_WRITE.set(camera);
+        try { operation.run(); }
+        finally { if (previous == null) CAMERA_WRITE.remove(); else CAMERA_WRITE.set(previous); }
+    }
+
+    public static boolean rotationAllowed(Entity entity) {
+        Deque<Entity> stack = ROTATION_WRITE.get();
+        return stack != null && !stack.isEmpty() && stack.peek() == entity || trustedRotation();
+    }
+
+    public static boolean trustedObserverSync() {
+        Source origin = source();
+        return named(origin, "net.minecraft.client.multiplayer.ClientPacketListener", "handleSetCamera", "m_6447_");
+    }
+
+    // Ordinary aim ward keeps its original client source gate; advanced camera behavior is separate.
+    private static final Set<String> BASIC_TRUSTED_FRAMES = Set.of(
+            "m_91523_", "m_19884_", "m_19915_", "m_19890_", "m_7678_", "m_5682_",
+            "m_5998_", "m_6403_", "m_7410_", "m_7992_",
+            "turnPlayer", "turn", "setRot", "absMoveTo", "moveTo",
+            "handleMovePlayer", "handleLogin", "handleSetEntityPassengersPacket", "handleMoveVehicle", "handleRespawn");
+    private static final Map<UUID, Boolean> BASIC_DECIDED = new ConcurrentHashMap<>();
+    private static volatile long basicDecidedTick = -1;
+
+    private static boolean basicTrustedSource() {
+        try {
+            return StackWalker.getInstance().walk(stream -> stream.limit(12)
+                    .anyMatch(frame -> BASIC_TRUSTED_FRAMES.contains(frame.getMethodName())));
+        } catch (Throwable unavailable) {
             return true;
         }
     }
 
-    // ---------------------------------------------------------------- 旧值字段对账
+    /** Original basic-ward client source gate; kept independent from the advanced ledger. */
+    public static boolean shouldBlockClientRotation(Entity entity, boolean yaw, long gameTime) {
+        if (!AimWard.AIM || !(entity instanceof Player player) || !AimWard.isProtectedPlayer(player)
+                || player.isSleeping() || player.isDeadOrDying() || player.isPassenger()) return false;
+        if (gameTime != basicDecidedTick) {
+            basicDecidedTick = gameTime;
+            BASIC_DECIDED.clear();
+        }
+        UUID id = player.getUUID();
+        Boolean trusted = BASIC_DECIDED.get(id);
+        if (trusted == null) {
+            trusted = basicTrustedSource();
+            BASIC_DECIDED.put(id, trusted);
+        }
+        return !trusted;
+    }
 
-    /** 玩家最后被认可的 yaw/pitch（放行写入时记录；拒绝写入时不变）。 */
-    private static final Map<UUID, float[]> LAST_TRUSTED = new ConcurrentHashMap<>();
+    /** Advanced-only rotation writes use instantaneous provenance, never the basic per-tick latch. */
+    public static boolean shouldBlockAdvancedClientRotation(Entity entity) {
+        return AimWard.AIM_CAMERA && AimWard.protectedRotation(entity) && !trustedRotation();
+    }
 
-    /** 放行写入后记录（由 mixin 在放行分支调用）。 */
-    public static void recordTrusted(net.minecraft.world.entity.Entity entity, float yaw, float pitch) {
-        if (entity instanceof net.minecraft.world.entity.player.Player player) {
-            LAST_TRUSTED.put(player.getUUID(), new float[]{yaw, pitch});
+    public static boolean blockLookAt(Entity entity) {
+        if (!AimWard.protectedRotation(entity)) return false;
+        Source origin = source();
+        return !permitted(origin, "rotation") && !teleportSource(origin);
+    }
+
+    public static boolean isLocalClientPlayer(Player player) {
+        if (player == null || player.level() == null || !player.level().isClientSide()) return false;
+        try {
+            ClassLoader loader = player.getClass().getClassLoader();
+            Class<?> minecraft = Class.forName("net.minecraft.client.Minecraft", false, loader);
+            java.lang.reflect.Method accessor = null;
+            for (java.lang.reflect.Method candidate : minecraft.getMethods()) {
+                if (java.lang.reflect.Modifier.isStatic(candidate.getModifiers())
+                        && candidate.getParameterCount() == 0 && candidate.getReturnType() == minecraft
+                        && (candidate.getName().equals("getInstance") || candidate.getName().equals("m_91087_"))) {
+                    accessor = candidate;
+                    break;
+                }
+            }
+            if (accessor == null) return false;
+            Object instance = accessor.invoke(null);
+            for (java.lang.reflect.Field field : minecraft.getFields()) {
+                if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                        && field.getType().isAssignableFrom(player.getClass()) && field.get(instance) == player) return true;
+            }
+            return false;
+        } catch (ReflectiveOperationException | LinkageError | SecurityException unavailable) { return false; }
+    }
+
+    private static boolean ledger(Entity entity) {
+        return AimWard.AIM_CAMERA && entity instanceof Player player && isLocalClientPlayer(player)
+                && !player.isDeadOrDying() && AimWard.isProtectedPlayer(player);
+    }
+
+    private static final class State {
+        final Object level;
+        float yaw, pitch, yawOld, pitchOld;
+        State(Entity entity) {
+            level = entity.level(); yaw = entity.getYRot(); pitch = entity.getXRot();
+            yawOld = entity.yRotO; pitchOld = entity.xRotO;
         }
     }
 
-    /**
-     * tick 对账：返回 true 表示旧值字段被外部改过、已恢复。
-     * 由 {@code AimTickWardMixin} 在 {@code LocalPlayer.tick} 头部调用。
-     */
-    public static boolean repairStaleFields(net.minecraft.world.entity.player.Player player,
-                                            float yawO, float yRotLast, float yHeadRotO,
-                                            java.util.function.Consumer<float[]> restorer) {
-        if (!AimWard.AIM) {
-            return false;
+    private static State state(Entity entity) {
+        State state = STATES.get(entity);
+        if (state == null || state.level != entity.level()) {
+            state = new State(entity); STATES.put(entity, state);
         }
-        if (!AimWard.isProtectedPlayer(player)) {
-            return false;
+        return state;
+    }
+
+    public static void recordTrusted(Entity entity, float yaw, float pitch) {
+        if (!ledger(entity) || !Float.isFinite(yaw) || !Float.isFinite(pitch)) return;
+        State state = state(entity); state.yaw = yaw; state.pitch = pitch;
+    }
+
+    public static void accepted(Entity entity, float value, boolean yaw) {
+        if (!ledger(entity) || !Float.isFinite(value) || !rotationAllowed(entity)) return;
+        State state = state(entity);
+        if (yaw) state.yaw = value; else state.pitch = value;
+    }
+
+    public static void repair(Entity entity) {
+        if (!ledger(entity)) { STATES.remove(entity); return; }
+        State state = state(entity);
+        if (entity instanceof AimRotationAccess access) access.avaritia$restoreAim(state.yaw, state.pitch, state.yawOld, state.pitchOld);
+    }
+
+    public static void beginTick(Entity entity) {
+        if (!ledger(entity)) { STATES.remove(entity); return; }
+        State state = state(entity);
+        if (entity.isPassenger() || entity instanceof Player player && player.isSleeping()) {
+            state.yaw = entity.getYRot(); state.pitch = entity.getXRot();
+            state.yawOld = entity.yRotO; state.pitchOld = entity.xRotO;
+            return;
         }
-        if (player.isSleeping() || player.isDeadOrDying() || player.isPassenger()) {
-            return false;
-        }
-        float[] trusted = LAST_TRUSTED.get(player.getUUID());
-        if (trusted == null) {
-            return false;
-        }
-        float dy = Math.abs(trusted[0] - yawO);
-        float dp = Math.abs(trusted[1] - yRotLast);
-        if (dy <= 0.01F && dp <= 0.01F) {
-            return false;
-        }
-        restorer.accept(trusted);
+        state.yawOld = state.yaw; state.pitchOld = state.pitch;
+        repair(entity);
+    }
+
+    public static void endTick(Entity entity) { repair(entity); }
+
+    public static void resyncAfterTick(Entity entity) {
+        if (!ledger(entity)) return;
+        if (entity.isPassenger() || entity instanceof Player player && player.isSleeping()) sync(entity, entity.getYRot(), entity.getXRot());
+    }
+
+    public static boolean beforeTurn(Entity entity) {
+        if (!AimWard.protectedRotation(entity)) return true;
+        if (!trustedRotation()) return false;
+        repair(entity);
         return true;
     }
 
-    /** 登出清理（复用 A1 的清理时机）。 */
-    public static void forget(UUID id) {
-        DECIDED.remove(id);
-        LAST_TRUSTED.remove(id);
+    public static void afterTurn(Entity entity, double dx, double dy) {
+        if (!ledger(entity)) return;
+        State state = state(entity);
+        state.yaw = entity.getYRot(); state.pitch = entity.getXRot();
+        state.yawOld = entity.yRotO; state.pitchOld = entity.xRotO;
+        repair(entity);
     }
 
+    public static float view(Entity entity, float partial, boolean yaw, float original) {
+        if (!ledger(entity) || allowed("camera", "*")) return original;
+        State state = state(entity);
+        return yaw ? state.yawOld + (state.yaw - state.yawOld) * partial
+                : state.pitchOld + (state.pitch - state.pitchOld) * partial;
+    }
+
+    public static void sync(Entity entity, float yaw, float pitch) {
+        if (!ledger(entity)) return;
+        State state = state(entity); state.yaw = yaw; state.pitch = pitch; state.yawOld = yaw; state.pitchOld = pitch;
+        repair(entity);
+    }
+
+    public static boolean syncPositionAllowed() {
+        Source origin = source();
+        return permitted(origin, "rotation")
+                || named(origin, "net.minecraft.client.multiplayer.ClientPacketListener", "handleLogin", "m_5998_",
+                "handleRespawn", "m_7992_", "handleSetEntityPassengersPacket", "m_6403_", "handleMovePlayer", "m_5682_")
+                || named(origin, "net.minecraft.server.network.ServerGamePacketListenerImpl", "teleport", "m_9774_", "m_9780_")
+                || teleportSource(origin);
+    }
+
+    public static void syncPosition(Entity entity, float yaw, float pitch) {
+        if (!ledger(entity) || !syncPositionAllowed()) return;
+        sync(entity, yaw, pitch);
+    }
+
+    public static void authoritativePacketRotation(Entity entity, Runnable operation) {
+        Deque<Entity> stack = ROTATION_WRITE.get();
+        if (stack == null) {
+            stack = new ArrayDeque<>();
+            ROTATION_WRITE.set(stack);
+        }
+        stack.push(entity);
+        try {
+            operation.run();
+        } finally {
+            stack.pop();
+            if (stack.isEmpty()) ROTATION_WRITE.remove();
+        }
+    }
+
+    public static void syncAuthoritativeRotation(Entity entity) {
+        sync(entity, entity.getYRot(), entity.getXRot());
+    }
+
+    public static void forget(UUID id) {
+        STATES.keySet().removeIf(entity -> entity.getUUID().equals(id));
+        BASIC_DECIDED.remove(id);
+    }
     public static void clearAll() {
-        DECIDED.clear();
-        LAST_TRUSTED.clear();
+        STATES.clear();
+        BASIC_DECIDED.clear();
+        basicDecidedTick = -1;
     }
 }

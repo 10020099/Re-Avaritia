@@ -250,8 +250,8 @@ public class AvaritiaConfigScreen extends Screen {
                 ModConfig.wardRegenPercent::set, ModConfig.wardRegenPercent);
 
         // ---- 无尽套防护：机制开关 ----
-        // 对外只暴露 4 个开关：超级防御（总管，整合全部防御分层）、防位置锁定、
-        // 防视角锁定、防视角锁定进阶。其余分层全部跟随超级防御；
+        // 超级防御整合生命期分层；位置、视角、遮挡和复活闸提供独立开关。
+        // 其余分层全部跟随超级防御；
         // JVM 参数 -Davaritia.ward.<层>=false 仍可逐层二分定位。
         addCategoryHeader("config.avaritia.category.ward_switch");
 
@@ -274,6 +274,10 @@ public class AvaritiaConfigScreen extends Screen {
         addBooleanEntry("ward.aim_camera", ModConfig.wardAimCamera,
                 Component.translatable("config.avaritia.ward.aim_camera.tooltip"),
                 ModConfig.wardAimCamera::set, ModConfig.wardAimCamera);
+
+        addBooleanEntry("ward.occlusion", ModConfig.wardOcclusion,
+                Component.translatable("config.avaritia.ward.occlusion.tooltip"),
+                ModConfig.wardOcclusion::set, ModConfig.wardOcclusion);
 
         // 防复活闸：截断「判死后被管理器按 tick 补位重造」的替身实体。默认关闭；
         // 窗口秒数在登记时刻固化——中途改时长不影响已登记条目（A 按 3600s 登记，
@@ -374,11 +378,14 @@ public class AvaritiaConfigScreen extends Screen {
         ModConfig.wardRegenUsePercent.set(ModConfig.wardRegenUsePercent.getDefault());
         ModConfig.wardRegenPercent.set(ModConfig.wardRegenPercent.getDefault());
 
-        // 无尽套防护：机制开关（超级防御 + 三个独立开关）
+        // 无尽套防护：恢复全部机制开关及放行规则。
         ModConfig.wardSuperDefense.set(ModConfig.wardSuperDefense.getDefault());
         ModConfig.wardMobility.set(ModConfig.wardMobility.getDefault());
         ModConfig.wardAim.set(ModConfig.wardAim.getDefault());
         ModConfig.wardAimCamera.set(ModConfig.wardAimCamera.getDefault());
+        ModConfig.wardAimAllow.set(ModConfig.wardAimAllow.getDefault());
+        ModConfig.wardOcclusion.set(ModConfig.wardOcclusion.getDefault());
+        ModConfig.wardOcclusionAllow.set(ModConfig.wardOcclusionAllow.getDefault());
         ModConfig.wardRespawnGate.set(ModConfig.wardRespawnGate.getDefault());
         ModConfig.respawnGateWindowSeconds.set(ModConfig.respawnGateWindowSeconds.getDefault());
 

@@ -215,6 +215,59 @@ tasks.withType(Test).configureEach {
     enabled = false
 }
 
+// Standalone renderer regression. Its explicit fixtures do not bootstrap or launch the game.
+sourceSets {
+    occlusionTest {
+        java.srcDir 'src/occlusionTest/java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+dependencies {
+    if (System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT).contains('windows')) {
+        occlusionTestRuntimeOnly 'org.lwjgl:lwjgl:3.3.1:natives-windows'
+        occlusionTestRuntimeOnly 'org.lwjgl:lwjgl-glfw:3.3.1:natives-windows'
+        occlusionTestRuntimeOnly 'org.lwjgl:lwjgl-opengl:3.3.1:natives-windows'
+    }
+}
+tasks.register('occlusionRegression', JavaExec) {
+    dependsOn tasks.named('compileOcclusionTestJava')
+    classpath = sourceSets.occlusionTest.runtimeClasspath
+    mainClass = 'committee.nova.mods.avaritia.ward.client.OcclusionRegression'
+    workingDir = file('.tmp')
+    systemProperty 'avaritia.audit.root', projectDir.absolutePath
+    systemProperty 'java.io.tmpdir', file('.tmp').absolutePath
+    systemProperty 'org.lwjgl.system.SharedLibraryExtractPath', file('.tmp/occlusion-natives').absolutePath
+}
+tasks.register('aimRotationBehaviorRegression', JavaExec) {
+    dependsOn tasks.named('compileOcclusionTestJava')
+    classpath = sourceSets.occlusionTest.runtimeClasspath
+    mainClass = 'committee.nova.mods.avaritia.ward.client.AimRotationBehaviorRegression'
+    workingDir = file('.tmp')
+    systemProperty 'avaritia.audit.root', projectDir.absolutePath
+    systemProperty 'java.io.tmpdir', file('.tmp').absolutePath
+}
+tasks.register('occlusionResidualBaseline', JavaExec) {
+    dependsOn tasks.named('compileOcclusionTestJava')
+    classpath = sourceSets.occlusionTest.runtimeClasspath
+    mainClass = 'committee.nova.mods.avaritia.ward.client.OcclusionRegression'
+    workingDir = file('.tmp')
+    systemProperty 'avaritia.audit.root', projectDir.absolutePath
+    systemProperty 'avaritia.audit.classes', file('.tmp/occlusion-residual-baseline').absolutePath
+    systemProperty 'avaritia.audit.baseline', 'true'
+    systemProperty 'java.io.tmpdir', file('.tmp').absolutePath
+    systemProperty 'org.lwjgl.system.SharedLibraryExtractPath', file('.tmp/occlusion-natives').absolutePath
+}
+tasks.register('occlusionMixinAudit', JavaExec) {
+    dependsOn tasks.named('compileOcclusionTestJava')
+    classpath = sourceSets.occlusionTest.runtimeClasspath
+    mainClass = 'committee.nova.mods.avaritia.ward.client.OcclusionMixinAudit'
+    workingDir = file('.tmp')
+    systemProperty 'avaritia.audit.root', projectDir.absolutePath
+    systemProperty 'avaritia.audit.production', providers.gradleProperty('occlusionProduction').getOrElse('false')
+    systemProperty 'java.io.tmpdir', file('.tmp').absolutePath
+}
+
 Map<String, String> expansionVariables = [
         "project_version"     : project.version,
         'minecraft_version'   : project.mc_version,

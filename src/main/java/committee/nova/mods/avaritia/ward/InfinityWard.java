@@ -24,8 +24,8 @@ import net.minecraft.world.entity.player.Player;
  * </table>
  *
  * <h3>开关体系（vc 拍板 11-04 重构）</h3>
- * <p>对外只暴露 4 个开关：<b>超级防御</b>（总管）、<b>防位置锁定</b>、<b>防视角锁定</b>、
- * <b>防视角锁定进阶</b>。其余全部分层（血量 / 地板 / 清除 / 读数 / 领域 / 死亡态 / 掉落 /
+ * <p>超级防御为生命期防护总闸，防位置锁定、防视角锁定、防视角锁定进阶、防遮挡
+ * 和防复活闸分别配置。其余全部分层（血量 / 地板 / 清除 / 读数 / 领域 / 死亡态 / 掉落 /
  * die 入口 / 上限 / 权威 / 满血锁 / 身份 / 防踢 / 防缴械 / 客户端死亡界面 / 客户端修复 /
  * 重生拦截 / 效果拦截 / 环境拦截 / NBT 拦截 / 能力失效拦截 / kill 入口 / hurt 硬拦截 /
  * 维度过渡 / 字节码守卫）全部跟随超级防御。</p>
@@ -62,8 +62,7 @@ public final class InfinityWard {
     /**
      * 独立开关取值：优先读系统属性，其次读配置文件，最后用默认值。
      *
-     * <p>只用于「防位置锁定 / 防视角锁定 / 防视角锁定进阶」这三个独立开关，
-     * 以及超级防御总闸本身。</p>
+     * <p>用于独立机制开关及超级防御总闸；防遮挡不依赖超级防御和视角开关。</p>
      */
     private static boolean flag(String key, boolean def) {
         // 1) JVM 参数最高优先：便于不改配置文件就二分定位
@@ -103,6 +102,7 @@ public final class InfinityWard {
      */
     public static void refresh() {
         SUPER_DEFENSE = flag("super_defense", true);
+        OCCLUSION_WARD = flag("occlusion", false);
         // ---- 既有分层（原独立开关，现全部跟随超级防御） ----
         HEALTH_WARD = layerFlag("health");
         HEALTH_FLOOR = layerFlag("floor");
@@ -151,6 +151,9 @@ public final class InfinityWard {
      * 静态初始化按声明顺序执行，放后面会导致全部层初始化成 false（直到 refresh 才纠正）。</p>
      */
     public static boolean SUPER_DEFENSE = flag("super_defense", true);
+
+    /** 独立客户端防遮挡；默认关闭，允许正常全屏地图/瞄准镜按需使用。 */
+    public static boolean OCCLUSION_WARD = flag("occlusion", false);
 
     /** 开关：血量直写防护（{@code setHealth} + 血量同步槽）。 */
     public static boolean HEALTH_WARD = layerFlag("health");

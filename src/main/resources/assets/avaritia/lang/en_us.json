@@ -797,6 +797,8 @@
   "config.avaritia.ward.aim.tooltip": "Prevents external effects from turning or locking your view.",
   "config.avaritia.ward.aim_camera": "Anti View Lock Advanced",
   "config.avaritia.ward.aim_camera.tooltip": "Adds extra view-lock protection; may affect free-camera and cutscene mods.",
+  "config.avaritia.ward.occlusion": "Anti Obstruction",
+  "config.avaritia.ward.occlusion.tooltip": "With four protected armor pieces, blocks extra images, masks, scanlines, full-screen filters and added fog color/density in air. Off by default; may affect full-screen maps, scopes, cutscenes and custom fog. Screens, underwater environments and sounds are retained.",
   "config.avaritia.kill_super_attack": "Super Attack",
   "config.avaritia.kill_super_attack.tooltip": "Kill targets that survive a normal Infinity Sword hit.",
   "config.avaritia.kill_existence_severance": "Entity Clearing (Left + Right Click)",
