@@ -78,11 +78,12 @@ public final class RespawnGateWard {
 
     /**
      * 实体加入世界的拦截判定（由 {@code EntityJoinLevelEvent} 订阅调用）。
+     * 开关只控制新登记，已有记录按原窗口继续生效。
      *
      * @return true = 这是一次补位复活，应拦截
      */
     public static boolean shouldBlock(EntityType<?> type, ResourceKey<Level> dimension, long now) {
-        if (!InfinityWard.RESPAWN_GATE_WARD || REGISTERED.isEmpty()) {
+        if (REGISTERED.isEmpty()) {
             return false;
         }
         Long expire = REGISTERED.get(new Key(type, dimension));

@@ -28,9 +28,11 @@ import java.util.function.Supplier;
 关于默认值的自动化我没太搞懂...
  */
 public class AvaritiaConfigScreen extends Screen {
+    // Remember the viewport position for this client session only.
+    private static int lastScrollOffset;
     private final Screen parent;
     private final List<ConfigEntry<?>> configEntries = new ArrayList<>();
-    private int scrollOffset = 0;
+    private int scrollOffset;
     private static final int ENTRY_HEIGHT = 40;
     private static final int MARGIN = 20;
     private static final int START_Y = 50;
@@ -54,6 +56,20 @@ public class AvaritiaConfigScreen extends Screen {
         super(Component.translatable("title.avaritia.config.title"));
         this.parent = parent;
         initConfigEntries();
+    }
+
+    @Override
+    public void added() {
+        super.added();
+        scrollOffset = lastScrollOffset;
+        scrollVelocity = 0.0;
+        lastScrollTime = 0;
+    }
+
+    @Override
+    public void removed() {
+        lastScrollOffset = scrollOffset;
+        super.removed();
     }
 
     private void initConfigEntries() {

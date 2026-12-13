@@ -203,9 +203,8 @@ public final class InfinityWardHandler {
     /**
      * 补位复活截断闸：判死登记窗口期内，同类型 + 同维度的实体进不了世界。
      *
-     * <p>只拦服务端实体加载；登记表为空 / 开关关闭时是 O(1) 直接放行，
-     * 对正常刷怪（刷怪笼 / 自然生成 / 剧情召唤）零影响——它们的生成
-     * 不落在「刚判死同类型 + 同维度 + 窗口内」这个交集上。</p>
+     * <p>只拦服务端实体加载。关闭开关只停止新登记；已有窗口内，
+     * 同类型同维度的正常生成也会受到拦截。</p>
      */
     @SubscribeEvent
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
