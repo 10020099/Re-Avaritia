@@ -117,6 +117,14 @@ public final class HealthWard {
         if (isTrustedWrite(entity)) {
             return false;
         }
+        // 读档 / 构造期：tickCount == 0，一律放行，且不执行任何虚拟读取。
+        // LivingEntity.<init> 会调用 setHealth；此时 persistentData 等 Forge 字段
+        // 尚未初始化。若先读 getHealth()，会被覆写 getHealth() 的模组/健康钩子
+        // （例如 LoliPickaxe 的 CoreHooks.health → isForcedDead 读取 persistentData）
+        // 在此 NPE，导致刷怪蛋生成的实体在构造阶段就失败、完全放不出来。
+        if (entity.tickCount <= 0) {
+            return false;
+        }
         // A5 治疗抑制：优先级最高，且只拦「正向」写入。
         // 被寰宇剑砍过的目标在 3 秒内任何补血都会被拒绝，但掉血不受影响，
         // 不会变成打不死的怪。放在最前面是因为它针对的是"外部模组事后救场"。
@@ -132,7 +140,6 @@ public final class HealthWard {
         // 用 `< getMaxHealth()` 而不是 `< 当前血量`：上限才是权威值。
         // 上限为 0（被别的模组压过）时不拦，交给 guardMaxHealth 先修上限。
         if (InfinityWard.HEALTH_AUTHORITY && InfinityWard.HEALTH_FULL_LOCK
-                && entity.tickCount > 0
                 && newHealth < entity.getMaxHealth()
                 && InfinityWard.isProtected(entity)) {
             return true;
@@ -142,10 +149,6 @@ public final class HealthWard {
         }
         // 只拦致死写入。正常掉血、治疗、脱战回血一律放行。
         if (newHealth > 0.0F) {
-            return false;
-        }
-        // 读档 / 构造期：tickCount == 0，一律放行（见方法注释）
-        if (entity.tickCount <= 0) {
             return false;
         }
         return InfinityWard.isProtected(entity);
@@ -161,6 +164,10 @@ public final class HealthWard {
         if (isTrustedWrite(owner)) {
             return false;
         }
+        // 读档 / 构造期统一放行，避免在实体字段尚未初始化时调用任何模组覆写方法。
+        if (owner.tickCount <= 0) {
+            return false;
+        }
         // A5 治疗抑制：只拦正向写入（这里没有 entity.getHealth() 可用，
         // 用 oldValue 作为"写入前血量"的等价量）。
         if (newValue > oldValue && InfinityStrike.isHealingSuppressed(owner)) {
@@ -172,7 +179,6 @@ public final class HealthWard {
         // 改判「槽里当前装的就是上限，而这次要把它写低」——
         // 只有血量槽会同时满足这两条，其它 Float 同步数据不会。
         if (InfinityWard.HEALTH_AUTHORITY && InfinityWard.HEALTH_FULL_LOCK
-                && owner.tickCount > 0
                 && newValue < owner.getMaxHealth()
                 && Math.abs(oldValue - owner.getMaxHealth()) <= 1.0E-4F
                 && InfinityWard.isProtected(owner)) {
@@ -182,10 +188,6 @@ public final class HealthWard {
             return false;
         }
         if (newValue > 0.0F) {
-            return false;
-        }
-        // 读档 / 构造期同样放行
-        if (owner.tickCount <= 0) {
             return false;
         }
         if (Math.abs(oldValue - owner.getHealth()) > 1.0E-4F) {

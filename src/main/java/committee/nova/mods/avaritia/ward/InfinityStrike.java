@@ -174,7 +174,7 @@ public final class InfinityStrike {
      * 负向（掉血）不拦。这样既能挡住"事后补血"，又不会让目标变成打不死的怪。</p>
      */
     public static boolean isHealingSuppressed(LivingEntity entity) {
-        if (entity == null) {
+        if (entity == null || entity.level() == null) {
             return false;
         }
         Long until = HEAL_SUPPRESSED.get(entity.getUUID());
